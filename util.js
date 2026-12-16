@@ -4,13 +4,15 @@
 (function () {
   "use strict";
   if (window.FLK) return; // unngå dobbel-injeksjon (PasientSky har mange frames)
-  console.log("[FLK] util.js v16 lastet i", location.href);
+  console.log("[FLK] util.js v18 lastet i", location.href);
 
   const DEFAULTS = {
     headings: ["OVERSKRIFT1", "OVERSKRIFT2", "OVERSKRIFT3", "OVERSKRIFT4"],
     includeHeading: false,
     sourceField: "#responseBox",
-    copyButton: "#copyBtn"
+    copyButton: "#copyBtn",
+    autoFields: true,    // finn journalfeltene automatisk (manuell kobling er reserve)
+    autoMsgFields: true  // finn meldingsfeltene automatisk (manuell kobling går foran)
   };
 
   /* ---------- storage (promise-wrappere) ----------
@@ -452,6 +454,173 @@
     return String(s).replace(/(["\\])/g, "\\$1");
   }
 
+  /* ---------- automatisk gjenkjenning av journalfelt (PasientSky) ----------
+     Journalnotatet i PasientSky har én etikett per felt (.SOAP-field-label:
+     «Anamnese», «Kliniske funn», «Vurdering», «Behandlingsplan») fulgt av et
+     Draft.js-felt. Feltene kan derfor finnes uten at brukeren kobler dem:
+     hver etikett pares med første skrivbare felt etter den (og før neste
+     etikett), og overskriftene i notatet matches mot etikettene. */
+  const JOURNAL_LABEL_SELECTOR = '[class*="SOAP-field-label" i]';
+
+  // Synonymer: overskrift i FastlegeKI-notatet ↔ etikett i PasientSky.
+  // Én gruppe per journalfelt, i feltrekkefølge.
+  const JOURNAL_SYNONYMS = [
+    ["anamnese", "sykehistorie", "subjektivt", "subjektiv", "s", "kontaktårsak",
+      "årsak til kontakt", "problemstilling", "bakgrunn"],
+    ["kliniske funn", "klinisk funn", "funn", "us", "undersøkelse",
+      "klinisk undersøkelse", "objektivt", "objektiv", "o", "status",
+      "status presens", "status praesens", "klinisk status"],
+    ["vurdering", "a", "diagnose", "diagnoser", "konklusjon", "vurdering og diagnose"],
+    ["behandlingsplan", "plan", "p", "tiltak", "videre plan", "behandling",
+      "oppfølging", "plan og tiltak", "tiltak og plan", "videre oppfølging"]
+  ];
+
+  // Normaliser et feltnavn: små bokstaver, uten markdown, kolon og tegnsetting.
+  function normName(s) {
+    return normHeading(s).replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+  }
+  function synonymGroup(name) {
+    for (let g = 0; g < JOURNAL_SYNONYMS.length; g++) {
+      if (JOURNAL_SYNONYMS[g].indexOf(name) !== -1) return g;
+    }
+    return -1;
+  }
+  // Hvor godt passer et navn (overskrift) til en etikett? 0 = ikke.
+  function nameScore(a, b) {
+    if (!a || !b) return 0;
+    if (a === b) return 4;
+    const ga = synonymGroup(a);
+    if (ga !== -1 && ga === synonymGroup(b)) return 3;
+    // ord for ord (f.eks. «Funn ved undersøkelse» ↔ «Kliniske funn»)
+    const wa = a.split(" ").filter((w) => w.length >= 2);
+    const wb = b.split(" ").filter((w) => w.length >= 2);
+    for (const x of wa) {
+      const gx = synonymGroup(x);
+      if (gx === -1) continue;
+      for (const y of wb) if (synonymGroup(y) === gx) return 2;
+      if (synonymGroup(b) === gx) return 2;
+    }
+    for (const y of wb) { const gy = synonymGroup(y); if (gy !== -1 && gy === ga) return 2; }
+    // delstreng (f.eks. «plan» ⊂ «behandlingsplan»), minst 4 tegn
+    for (const x of wa) if (x.length >= 4 && b.indexOf(x) !== -1) return 1;
+    for (const y of wb) if (y.length >= 4 && a.indexOf(y) !== -1) return 1;
+    return 0;
+  }
+
+  function isVisible(el) {
+    try {
+      if (!el.getClientRects().length) return false;
+      const cs = getComputedStyle(el);
+      return cs.visibility !== "hidden" && cs.display !== "none";
+    } catch (e) { return false; }
+  }
+  function isOwnUi(el) {
+    return !!(el.closest && el.closest('[id^="flk-"],[class*="flk-"]'));
+  }
+  // Øverste redigerbare element (ikke barn inne i et contenteditable-felt).
+  function editorRoots() {
+    const out = [];
+    for (const el of document.querySelectorAll('textarea,input,[contenteditable]:not([contenteditable="false"])')) {
+      if (!isEditable(el) || el.readOnly || el.disabled) continue;
+      if (el.isContentEditable && el.parentElement && el.parentElement.isContentEditable) continue;
+      if (isOwnUi(el) || !isVisible(el)) continue;
+      out.push(el);
+    }
+    return out;
+  }
+  const isMultiline = (el) => el.tagName === "TEXTAREA" || el.isContentEditable;
+  const before = (a, b) => !!(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
+
+  // Finn journalfeltene i denne framen.
+  // knownNames: normaliserte navn som også godtas som etikett når PasientSky
+  // sin SOAP-klasse ikke finnes (svak gjenkjenning, kun flerlinjefelt).
+  // Returnerer { fields: [{ el, label, name, strong }], ambiguous }.
+  function findJournalFields(knownNames, focusEl) {
+    // innerste etikett-element (wrapper og tekst-span kan begge matche)
+    const innermost = (list) => list.filter((l) => !list.some((o) => o !== l && l.contains(o)));
+    let strong = true;
+    let labels = innermost(Array.from(document.querySelectorAll(JOURNAL_LABEL_SELECTOR)))
+      .filter((l) => isVisible(l) && cleanText(l.textContent));
+    if (!labels.length) {
+      strong = false;
+      const known = new Set(knownNames || []);
+      for (const g of JOURNAL_SYNONYMS) for (const n of g) if (n.length > 1) known.add(n);
+      labels = innermost(Array.from(document.querySelectorAll(LABEL_SELECTOR)))
+        .filter((l) => !isOwnUi(l) && isVisible(l) && known.has(normName(l.textContent)));
+    }
+    if (!labels.length) return { fields: [], ambiguous: false };
+
+    // par hver etikett med første felt etter den og før neste etikett;
+    // flerlinjefelt (journal-editoren) foretrekkes framfor enlinjefelt.
+    const roots = editorRoots();
+    const fields = [];
+    labels.forEach((lbl, k) => {
+      const next = labels[k + 1];
+      const between = roots.filter((r) => before(lbl, r) && (!next || before(r, next)) && !r.contains(lbl));
+      const el = between.find(isMultiline) || (strong ? between[0] : null);
+      if (el) {
+        const label = cleanText(lbl.textContent);
+        fields.push({ el, label, name: normName(label), strong });
+      }
+    });
+
+    // Flere notater åpne i samme frame? Del i grupper der et navn gjentas,
+    // og velg gruppen der markøren sist sto. Ellers: ikke gjett.
+    const groups = [];
+    let cur = null;
+    for (const f of fields) {
+      if (!cur || cur.some((x) => x.name === f.name)) { cur = []; groups.push(cur); }
+      cur.push(f);
+    }
+    if (groups.length <= 1) return { fields, ambiguous: false };
+    const hit = focusEl && groups.find((g) => g.some((f) => f.el === focusEl || f.el.contains(focusEl)));
+    return hit ? { fields: hit, ambiguous: false } : { fields: [], ambiguous: true };
+  }
+
+  // Fordel delene på feltene.
+  // specs[i] = null (hopp over) eller { names: [normaliserte navn],
+  //   positional: bool } — names[0] har forrang (f.eks. manuelt koblet etikett).
+  // nHeadings: antall overskrifter; brukes til rekkefølge-reserven.
+  // Returnerer [{ i, field }].
+  // taken: felt (elementer) som allerede er fylt på annen måte.
+  function assignJournalFields(fields, specs, nHeadings, taken) {
+    const pairs = [];
+    specs.forEach((spec, i) => {
+      if (!spec) return;
+      fields.forEach((f, c) => {
+        let best = 0;
+        spec.names.forEach((n, ni) => {
+          const s = nameScore(n, f.name);
+          if (s > 0) best = Math.max(best, s + (ni === 0 && spec.names.length > 1 ? 0.5 : 0));
+        });
+        if (best > 0) pairs.push({ i, c, s: best });
+      });
+    });
+    pairs.sort((a, b) => b.s - a.s || a.i - b.i || a.c - b.c);
+    const partUsed = new Set();
+    const fieldUsed = new Set();
+    fields.forEach((f, c) => { if (taken && taken.has(f.el)) fieldUsed.add(c); });
+    const out = [];
+    for (const p of pairs) {
+      if (partUsed.has(p.i) || fieldUsed.has(p.c)) continue;
+      partUsed.add(p.i); fieldUsed.add(p.c);
+      out.push({ i: p.i, field: fields[p.c] });
+    }
+    // Reserve: samme rekkefølge som i PasientSky, men bare når antallet
+    // journalfelt er nøyaktig likt antallet overskrifter.
+    const strongIdx = fields.map((f, c) => (f.strong ? c : -1)).filter((c) => c !== -1);
+    if (strongIdx.length === nHeadings) {
+      specs.forEach((spec, i) => {
+        if (!spec || !spec.positional || partUsed.has(i)) return;
+        const c = strongIdx[i];
+        if (c === undefined || fieldUsed.has(c)) return;
+        partUsed.add(i); fieldUsed.add(c);
+        out.push({ i, field: fields[c] });
+      });
+    }
+    return out.sort((a, b) => a.i - b.i);
+  }
+
   /* ---------- fylling (React/rammeverk-vennlig) ---------- */
   function setNativeValue(el, value) {
     const proto = el.tagName === "TEXTAREA"
@@ -567,12 +736,31 @@
   function frameKey() {
     return location.origin + location.pathname;
   }
+  // «Form» på en frame-adresse: segmenter med ID-er (tall, uuid/hex) byttes
+  // ut med *, så /dialog/12345 og /dialog/67890 regnes som samme vindu.
+  function frameShape(key) {
+    try {
+      const u = new URL(key);
+      const segs = u.pathname.split("/").map((seg) =>
+        (/\d{3,}/.test(seg) || /^[0-9a-f-]{8,}$/i.test(seg) ? "*" : seg));
+      return u.origin + segs.join("/");
+    } catch (e) { return String(key || ""); }
+  }
+  // Hører en lagret kobling til denne framen? Samme adresse, eller samme
+  // vindustype med ny ID (PasientSky-vinduer kan få ny adresse hver gang).
+  function sameFrame(key) {
+    if (!key) return false;
+    const mine = frameKey();
+    return key === mine || frameShape(key) === frameShape(mine);
+  }
 
   window.FLK = {
     DEFAULTS, get, set, remove, getPrefixed, onChanged,
     getSettings, getFieldMap, getTransfer,
     splitByHeadings, normHeading,
     isEditable, editableFrom, cssPath, captureAttrs, findElement,
+    normName, findJournalFields, assignJournalFields, sameFrame,
+    visibleEditors: editorRoots, isVisible, isOwnUi,
     setNativeValue, fillField, fillContentEditable, toast, frameKey
   };
 })();

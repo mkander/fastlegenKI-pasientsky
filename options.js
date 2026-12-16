@@ -7,7 +7,9 @@
     headings: ["OVERSKRIFT1", "OVERSKRIFT2", "OVERSKRIFT3", "OVERSKRIFT4"],
     includeHeading: false,
     sourceField: "#responseBox",
-    copyButton: "#copyBtn"
+    copyButton: "#copyBtn",
+    autoFields: true,
+    autoMsgFields: true
   };
   const DEFAULT_MODEL = "claude-opus-5-5";
   const $ = (id) => document.getElementById(id);
@@ -27,6 +29,7 @@
       if (err) rej(new Error(err.message)); else res();
     }));
   }
+  function lGet(keys) { return new Promise((r) => chrome.storage.local.get(keys, (v) => { void chrome.runtime.lastError; r(v || {}); })); }
   function lSet(obj) { return new Promise((r) => chrome.storage.local.set(obj, () => { void chrome.runtime.lastError; r(); })); }
 
   function el(tag, cls, text) {
@@ -426,13 +429,27 @@
   /* ==================== koblingsstatus ==================== */
 
   async function renderMap() {
-    const { fieldMap } = await sGet("fieldMap");
+    const { fieldMap, settings } = await sGet(["fieldMap", "settings"]);
+    const { lastFill } = await lGet("lastFill");
     const map = Array.isArray(fieldMap) ? fieldMap : [];
-    if (!map.some((m) => m && m.selector)) {
-      $("mapStatus").textContent = "Journalfelter: ingen koblet ennå.";
+    const s = Object.assign({}, DEFAULTS, settings || {});
+    const lines = [];
+    if (s.autoFields !== false) {
+      lines.push("Journalfelter: finnes automatisk.");
+      if (lastFill && Array.isArray(lastFill.filled)) {
+        const when = new Date(lastFill.at).toLocaleString("no-NO");
+        const got = lastFill.filled.map(([i, label]) => (s.headings[i] || "del " + (i + 1)) + " → " + (label || "felt " + (i + 1)));
+        lines.push("Sist utfylt " + when + ": " + (got.join(", ") || "ingen"));
+        if (lastFill.missing && lastFill.missing.length) {
+          lines.push("Fant ikke felt for: " + lastFill.missing.map((i) => s.headings[i] || "del " + (i + 1)).join(", "));
+        }
+      }
+      if (!map.some((m) => m && m.selector)) { $("mapStatus").textContent = lines.join("\n"); return; }
+      lines.push("", "Manuelt koblet (går foran):");
+    } else if (!map.some((m) => m && m.selector)) {
+      $("mapStatus").textContent = "Journalfelter: ingen koblet ennå (automatisk gjenkjenning er av).";
       return;
     }
-    const lines = [];
     for (let i = 0; i < 4; i++) {
       const e = map[i];
       if (e && e.selector) {
@@ -458,7 +475,10 @@
       const hint = e.attrs && (e.attrs.text || e.attrs.ariaLabel || e.attrs.placeholder || e.attrs.labelText || e.attrs.name);
       return label + ": " + (hint ? hint + "  " : "") + "[" + e.selector + "]";
     };
+    const { settings } = await sGet("settings");
+    const autoMsg = !(settings && settings.autoMsgFields === false);
     $("dialogStatus").textContent =
+      (autoMsg ? "Meldingsfelt: finnes automatisk. Manuelle koblinger under går foran.\n\n" : "") +
       line("Dialog – pasientmelding", dm.message) + "\n" +
       line("Dialog – svarfelt", dm.reply) + "\n" +
       line("Ny melding – emnefelt", om.subject) + "\n" +
@@ -481,6 +501,8 @@
     $("h3").value = s.headings[2] || "";
     $("h4").value = s.headings[3] || "";
     $("includeHeading").checked = !!s.includeHeading;
+    $("autoFields").checked = s.autoFields !== false;
+    $("autoMsgFields").checked = s.autoMsgFields !== false;
     $("sourceField").value = s.sourceField || "#responseBox";
     $("copyButton").value = s.copyButton || "#copyBtn";
     const a = ai || {};
@@ -497,6 +519,8 @@
     const settings = {
       headings: [$("h1").value, $("h2").value, $("h3").value, $("h4").value].map((x) => x.trim()),
       includeHeading: $("includeHeading").checked,
+      autoFields: $("autoFields").checked,
+      autoMsgFields: $("autoMsgFields").checked,
       sourceField: $("sourceField").value.trim() || "#responseBox",
       copyButton: $("copyButton").value.trim() || "#copyBtn"
     };
@@ -623,9 +647,10 @@
   });
 
   chrome.storage.onChanged.addListener((c, area) => {
+    if (area === "local" && c.lastFill) renderMap();
     if (area !== "sync") return;
-    if (c.fieldMap) renderMap();
-    if (c.dialogMap || c.outgoingMap || c.hnOutMap || c.hnReplyMap || c.hnRxMap) renderDialog();
+    if (c.fieldMap || c.settings) renderMap();
+    if (c.dialogMap || c.outgoingMap || c.hnOutMap || c.hnReplyMap || c.hnRxMap || c.settings) renderDialog();
     if (c.hsDomains) renderDomains();
   });
 

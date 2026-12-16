@@ -29,6 +29,15 @@
  * og utfyllingen skjer i framen som eier feltene. Ellers (felt i toppvinduet,
  * eller dypere nøstet) tegnes linjen i framen selv som før.
  *
+ * Automatisk gjenkjenning (når ingen manuell kobling passer):
+ *   - utgående: et felt merket «Emne»/«Tittel» fulgt av et tekstfelt
+ *   - reseptfornyelse: teksten «Forespørsel om reseptfornyelse», listen
+ *     under den og «Beskjed»-feltet
+ *   - svar: et tekstfelt merket «Svar»/«Beskjed» (etikett eller plassholder).
+ *     Pasientmeldingen kobles med ett klikk første gang det trengs
+ *     (Generer svar ber om det), og huskes.
+ * Koblinger gjelder også når PasientSky-vinduet får ny adresse (F.sameFrame).
+ *
  * I begge visninger legges et kort journalnotat på utklippstavlen.
  * Hurtigknapper (sync-nøkler "qb.*") er enten faste maler (settes inn
  * umiddelbart) eller KI-stikkord (sendes til Claude). */
@@ -106,6 +115,8 @@
   for (const n of KIND_NAMES) { learn[n] = IDLE; maps[n] = {}; }
   let quickButtons = [];                          // sync qb.* (sortert)
   let qbVersion = 0;
+  let autoMsg = true;                             // settings.autoMsgFields
+  F.getSettings().then((s) => { autoMsg = s.autoMsgFields !== false; });
 
   F.get(KIND_NAMES.map((n) => KINDS[n].learnKey).concat(KIND_NAMES.map((n) => KINDS[n].mapKey))).then((r) => {
     for (const n of KIND_NAMES) {
@@ -124,6 +135,18 @@
     });
   }
   loadQuickButtons();
+
+  // Automatisk funne felt for gjeldende visning: { kind, els: { subject, body,
+  // reply, message } } — null når en manuell kobling brukes.
+  let ownerEls = null;
+  function elsFor(kindName) {
+    if (!ownerEls || ownerEls.kind !== kindName) return null;
+    for (const k of Object.keys(ownerEls.els)) {
+      const n = ownerEls.els[k];
+      if (n && !n.isConnected) return null;
+    }
+    return ownerEls.els;
+  }
 
   /* ---------------- lær-modus (alle frames) ---------------- */
 
@@ -153,10 +176,16 @@
     function (e) {
       const name = activeLearn(); // fra cache: må avgjøres synkront for preventDefault
       if (!name) return;
+      if (F.isOwnUi(e.target)) return; // klikk i KI-linjen er ikke en kobling
       const kind = KINDS[name];
-      const step = learn[name].step || 0;
+      const st = learn[name];
+      if (st.until && Date.now() > st.until) { learn[name] = IDLE; F.set({ [kind.learnKey]: IDLE }); return; }
+      const step = st.step || 0;
       const part = kind.steps[step];
       if (!part) return;
+      // Ettklikks-kobling av pasientmeldingen: klikk i et skrivefelt slippes
+      // gjennom (du skriver), bare klikk på selve meldingen kobles.
+      if (st.only === "message" && F.editableFrom(e.target)) return;
       e.preventDefault();
       e.stopPropagation();
       const target = part !== "message" ? F.editableFrom(e.target)
@@ -166,19 +195,30 @@
         return;
       }
       const next = step + 1;
-      const done = next >= kind.steps.length;
+      const done = next >= kind.steps.length || st.only === part;
       learn[name] = done ? IDLE : { active: true, step: next }; // ikke registrer dobbeltklikk to ganger
-      saveStep(name, part, captureEntry(target), done, next);
+      saveStep(name, part, captureEntry(target), done, next, st.only);
     },
     true // capture-fase, foran PasientSky sin egen logikk
   );
 
-  async function saveStep(name, part, entry, done, next) {
+  async function saveStep(name, part, entry, done, next, only) {
     const kind = KINDS[name];
     const map = (await F.get(kind.mapKey))[kind.mapKey] || {};
     map[part] = entry;
     await F.set({ [kind.mapKey]: map, [kind.learnKey]: done ? IDLE : { active: true, step: next } });
-    F.toast(kind.texts[next], "ok");
+    F.toast(only ? "Pasientmelding koblet. ✔ Trykk «Generer svar» igjen." : kind.texts[next], "ok");
+  }
+
+  // Be om ett klikk på pasientmeldingen (svarfeltet er funnet automatisk).
+  // Lær-tilstanden ligger i storage, så klikket fanges i den framen der
+  // meldingen ligger. Gjelder i ett minutt.
+  function armMessagePick(name) {
+    const upd = {};
+    for (const n of KIND_NAMES) upd[KINDS[n].learnKey] = n === name
+      ? { active: true, step: 0, only: "message", until: Date.now() + 60000 }
+      : IDLE;
+    return F.set(upd);
   }
 
   async function toggleLearn(name) {
@@ -225,7 +265,7 @@
   }
 
   function ownedEl(entry) {
-    if (!entry || entry.key !== F.frameKey()) return null;
+    if (!entry || !F.sameFrame(entry.key)) return null;
     return F.findElement(entry);
   }
 
@@ -241,11 +281,30 @@
   }
 
   async function getPatientMessage(name) {
+    // automatisk funnet (f.eks. legemiddellisten i en reseptfornyelse)
+    const auto = elsFor(name);
+    if (auto && auto.message) {
+      const text = readMessageText(auto.message);
+      if (text) return text;
+    }
     const map = maps[name];
-    if (!map.message) throw new Error("Pasientmeldingen er ikke koblet.");
-    if (map.message.key === F.frameKey()) {
+    // Automatisk funnet svarfelt: mangler/bommer meldingskoblingen, be om ett klikk.
+    const pick = (text) => {
+      const err = new Error(text);
+      err.needMessage = true;
+      return err;
+    };
+    if (!map.message) {
+      throw pick("Klikk på pasientens melding, så trykker du «Generer svar» igjen. (Kobles én gang og huskes.)");
+    }
+    const notFound = (msg) => (auto
+      ? pick("Fant ikke pasientmeldingen i dette vinduet. Klikk på den, så trykker du «Generer svar» igjen.")
+      : new Error(msg));
+    if (F.sameFrame(map.message.key)) {
+      // Meldingen hører til denne vindustypen: let bare her. Andre frames av
+      // samme type er andre åpne vinduer (kanskje en annen pasient).
       const r = extractHere(map);
-      if (r.error) throw new Error(r.error);
+      if (r.error) throw notFound(r.error);
       return r.text;
     }
     // Meldingen ligger i en annen frame: be den hente teksten via storage.
@@ -253,7 +312,7 @@
     const promise = new Promise((resolve, reject) => {
       const timer = setTimeout(() => {
         pendingExtract = null;
-        reject(new Error("Fikk ikke hentet pasientmeldingen. Koble " + KINDS[name].label + " på nytt."));
+        reject(notFound("Fikk ikke hentet pasientmeldingen. Koble " + KINDS[name].label + " på nytt."));
       }, 4000);
       pendingExtract = {
         req,
@@ -278,6 +337,8 @@
     const name = KINDS[v.kind] ? v.kind : "dialog";
     const mapKey = KINDS[name].mapKey;
     const map = maps[name].message ? maps[name] : ((await F.get(mapKey))[mapKey] || {});
+    // Bare framen med nøyaktig samme adresse svarer (som før): med «samme
+    // vindustype» kunne et annet åpent vindu – en annen pasient – svart.
     if (!map.message || map.message.key !== F.frameKey()) return;
     const r = extractHere(map);
     await F.set({ dialogExtract: { req: v.req, text: r.text, error: r.error } });
@@ -311,14 +372,15 @@
   function fillFields(kindName, emne, tekst) {
     const kind = KINDS[kindName];
     const map = maps[kindName];
+    const auto = elsFor(kindName);
     if (kind.mode === "utgaaende") {
-      const subjEl = ownedEl(map.subject);
-      const bodyEl = ownedEl(map.body);
+      const subjEl = auto ? auto.subject : ownedEl(map.subject);
+      const bodyEl = auto ? auto.body : ownedEl(map.body);
       if (!bodyEl) throw new Error("Fant ikke tekstfeltet – koble " + kind.label + " på nytt.");
       if (subjEl && emne) F.fillField(subjEl, emne);
       F.fillField(bodyEl, tekst);
     } else {
-      const replyEl = ownedEl(map.reply);
+      const replyEl = auto ? auto.reply : ownedEl(map.reply);
       if (!replyEl) throw new Error("Fant ikke svarfeltet – koble " + kind.label + " på nytt.");
       F.fillField(replyEl, tekst);
     }
@@ -348,6 +410,10 @@
       fillFields(kindName, resp.emne, resp.svar);
       return { ok: true, journal: resp.journalnotat || "" };
     } catch (e) {
+      if (e && e.needMessage) {
+        await armMessagePick(kindName);
+        return { ok: false, needMessage: true, error: e.message };
+      }
       return { ok: false, error: e && e.message ? e.message : String(e) };
     } finally {
       generating = false;
@@ -717,6 +783,7 @@
           ? opts.stikkord
           : (bar.querySelector("#flk-ai-stikkord") || {}).value || "";
         const res = await backend.generate({ stikkord, materiale: opts.materiale || "" });
+        if (res && res.needMessage) { F.toast(res.error, "ok"); return; } // stikkord beholdes
         if (!res || !res.ok) throw new Error((res && res.error) || "Ukjent feil ved generering.");
         clearStikkord(); // nytt stikkord for neste melding
         const copied = await deliverJournal(res.journal);
@@ -778,11 +845,111 @@
       const replyEl = ownedEl(m.reply);
       if (!replyEl) continue;
       const score = !m.message ? 0
-        : m.message.key !== F.frameKey() ? 1
+        : !F.sameFrame(m.message.key) ? 1
         : findMessageEl(m.message) ? 2 : 0;
       if (!best || score > best.score) best = { kind: name, anchor: replyEl, score };
     }
-    return best;
+    return best || autoDetect();
+  }
+
+  /* ---------------- automatisk gjenkjenning av meldingsfelt ---------------- */
+  const SUBJECT_NAMES = ["emne", "tittel"];
+  const REPLY_NAMES = ["svar", "ditt svar", "skriv svar", "skriv et svar", "svar til pasient",
+    "svar til pasienten", "svarmelding", "beskjed", "beskjed til pasient", "beskjed til pasienten"];
+  const REPLY_RE = /^(skriv )?(et |ditt )?svar( |$)|svar til pasient/;
+  const RX_ANCHOR = "forespørsel om reseptfornyelse";
+  const JOURNAL_NAMES = ["anamnese", "kliniske funn", "vurdering", "behandlingsplan"];
+  const FIELD_SEL = "input,textarea,select,[contenteditable]";
+
+  const isMultiline = (n) => n.tagName === "TEXTAREA" || n.isContentEditable;
+  const before = (a, b) => !!(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
+
+  // Nærmeste korte tekst rett foran feltet (stopper ved et annet felt, så et
+  // felt uten egen etikett ikke arver nabofeltets).
+  function precedingText(node) {
+    let n = node;
+    for (let depth = 0; n && n !== document.body && depth < 5; depth++) {
+      let sib = n.previousSibling;
+      for (let steps = 0; sib && steps < 4; steps++, sib = sib.previousSibling) {
+        if (sib.nodeType === 1) {
+          if (sib.matches(FIELD_SEL) || sib.querySelector(FIELD_SEL)) return "";
+        } else if (sib.nodeType !== 3) continue;
+        const t = (sib.textContent || "").replace(/\s+/g, " ").trim();
+        if (t) return t.length <= 40 ? t : "";
+      }
+      n = n.parentElement;
+    }
+    return "";
+  }
+
+  // Navn som beskriver et felt: plassholder, aria, <label>, tekst foran.
+  function fieldNames(node) {
+    const out = [];
+    const add = (s) => { const t = F.normName(s || ""); if (t && t.length <= 40) out.push(t); };
+    add(node.getAttribute("placeholder"));
+    add(node.getAttribute("aria-label"));
+    const lb = node.getAttribute("aria-labelledby");
+    if (lb) for (const id of lb.split(/\s+/)) { const l = document.getElementById(id); if (l) add(l.textContent); }
+    if (node.id) {
+      try { const l = document.querySelector('label[for="' + CSS.escape(node.id) + '"]'); if (l) add(l.textContent); } catch (e) {}
+    }
+    add(precedingText(node));
+    return out;
+  }
+
+  // Er vinduet fra Helsenorge (eKontakt)? Avgjør bare hvilken kobling
+  // ettklikks-meldingen lagres i; virkemåten er den samme.
+  function helsenorgeish() {
+    const t = ((document.body && document.body.textContent) || "").toLowerCase();
+    return t.indexOf("helsenorge") !== -1 || t.indexOf("ekontakt") !== -1;
+  }
+
+  function findTextEl(needle) {
+    const body = document.body;
+    if (!body || ((body.textContent || "").toLowerCase().indexOf(needle) === -1)) return null;
+    const w = document.createTreeWalker(body, NodeFilter.SHOW_TEXT);
+    for (let t = w.nextNode(); t; t = w.nextNode()) {
+      if ((t.nodeValue || "").toLowerCase().indexOf(needle) !== -1) {
+        const p = t.parentElement;
+        if (p && !F.isOwnUi(p) && F.isVisible(p)) return p;
+      }
+    }
+    return null;
+  }
+
+  function autoDetect() {
+    if (!autoMsg || !document.body) return null;
+    // rask sjekk: ingen flerlinjefelt → ingen meldingsvisning her
+    if (!document.querySelector('textarea,[contenteditable]:not([contenteditable="false"])')) return null;
+    const roots = F.visibleEditors();
+    // journalfeltene (Draft.js med SOAP-etikett) er aldri meldingsfelt
+    const isJournal = (m) => !!(m.closest && m.closest('[class*="SOAP" i]')) ||
+      fieldNames(m).some((n) => JOURNAL_NAMES.indexOf(n) !== -1);
+    const multi = roots.filter((m) => isMultiline(m) && !isJournal(m));
+    if (!multi.length) return null;
+    const isReply = (m) => fieldNames(m).some((n) => REPLY_NAMES.indexOf(n) !== -1 || REPLY_RE.test(n));
+
+    // 1) reseptfornyelse: legemiddellisten under overskriften + Beskjed-feltet
+    const rx = findTextEl(RX_ANCHOR);
+    if (rx) {
+      const list = Array.from(document.querySelectorAll("ul,ol"))
+        .find((l) => before(rx, l) && F.isVisible(l) && !F.isOwnUi(l) && (l.textContent || "").trim());
+      const reply = multi.find((m) => fieldNames(m).indexOf("beskjed") !== -1) ||
+        (list && multi.find((m) => before(list, m)));
+      if (list && reply) return { kind: "hnRx", anchor: reply, els: { message: list, reply }, auto: true };
+    }
+    // 2) utgående: emnefelt + første tekstfelt etter det (som ikke er et svarfelt)
+    for (const subj of roots) {
+      if (isMultiline(subj) || !fieldNames(subj).some((n) => SUBJECT_NAMES.indexOf(n) !== -1)) continue;
+      const body = multi.find((m) => before(subj, m));
+      if (body && !isReply(body)) {
+        return { kind: helsenorgeish() ? "hnOut" : "outgoing", anchor: body, els: { subject: subj, body }, auto: true };
+      }
+    }
+    // 3) svar: tekstfelt merket «Svar»/«Beskjed»
+    const reply = multi.find(isReply);
+    if (reply) return { kind: helsenorgeish() ? "hnReply" : "dialog", anchor: reply, els: { reply }, auto: true };
+    return null;
   }
 
   /* ---------------- toppvinduet: linje for felt i en iframe ---------------- */
@@ -904,13 +1071,16 @@
   function tick() {
     const found = detect();
     if (!found) {
-      if (!generating) { ownerKind = null; ownerAnchor = null; }
+      if (!generating) { ownerKind = null; ownerAnchor = null; ownerEls = null; }
       report(null);
       reportSince = 0;
       if (isTop) topTick(); else ui.hide();
       return;
     }
-    if (!generating) ownerKind = found.kind; // ikke bytt type midt i en generering
+    if (!generating) { // ikke bytt type midt i en generering
+      ownerKind = found.kind;
+      ownerEls = found.auto ? { kind: found.kind, els: found.els } : null;
+    }
     ownerAnchor = found.anchor;
     const mode = KINDS[found.kind].mode;
 
@@ -941,6 +1111,7 @@
       if (changes[k.mapKey]) maps[n] = changes[k.mapKey].newValue || {};
     }
     if (changes.dialogExtract) handleExtractChange(changes.dialogExtract.newValue);
+    if (changes.settings) autoMsg = !(changes.settings.newValue && changes.settings.newValue.autoMsgFields === false);
     for (const k of Object.keys(changes)) {
       if (k.indexOf("qb.") === 0) { loadQuickButtons(); ui.rerender(); break; }
     }
