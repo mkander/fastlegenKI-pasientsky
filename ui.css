@@ -50,7 +50,14 @@
   box-shadow: 0 6px 22px rgba(0, 0, 0, 0.25);
   border: 1px solid #e2e6ee;
 }
-.flk-panel-title { font-weight: 700; font-size: 12px; color: #0052e6; margin-bottom: 6px; }
+.flk-panel-title { font-weight: 700; font-size: 12px; color: #0052e6; margin-bottom: 6px; padding-right: 18px; }
+.flk-panel-close {
+  position: absolute; top: 6px; right: 8px;
+  border: none; background: transparent; color: #5a6472;
+  font: 400 16px/1 Roboto, "Segoe UI", system-ui, sans-serif;
+  cursor: pointer; padding: 2px 4px;
+}
+.flk-panel-close:hover { color: #1a1a1a; }
 .flk-panel-status { font-size: 11px; color: #5a6472; margin-bottom: 8px; min-height: 26px; }
 .flk-btn {
   display: block;

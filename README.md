@@ -21,16 +21,45 @@ er lokal per maskin. Innstillingene kan også eksporteres/importeres som JSON.
    hele notatet korrekt på utklippstavlen, og bruker den teksten. Teksten
    deles på de konfigurerte overskriftene, og delene lagres. (Reserve: leser
    utklippstavlen, deretter notatfeltet direkte.)
-2. **Mål (PasientSky):** Et lite panel nede til venstre med **«Koble felt»**.
-   Når teksten er overført fra FastlegeKI, fylles de koblede feltene automatisk.
-   Panelet skjuler seg når alle 4 felt er koblet, og kommer fram igjen når du
-   starter feltkobling på nytt (panel-knappen eller utvidelsens popup-knapp).
+2. **Mål (PasientSky):** Når teksten er overført fra FastlegeKI, fylles
+   journalfeltene automatisk — uten at du må koble dem (se under). Etterpå
+   viser PasientSky en bekreftelse på hva som havnet hvor, f.eks.
+   «Limte inn 4 felt: Anamnese → Anamnese, Funn → Kliniske funn, …». Står du
+   i FastlegeKI når utfyllingen skjer, vises den når du bytter fane.
 
-Fordi PasientSky er bygd opp av mange iframes, kan ikke faste selektorer for
-feltene leses ut på forhånd. Derfor brukes en **lær-felt-modus**: du klikker selv
-én gang på hvert av de 4 feltene, og utvidelsen husker dem (robust selektor +
-kjennetegn + hvilken frame de ligger i). Innholdsskriptet kjører i alle frames,
-så felter inne i iframes treffes også.
+### Automatisk feltgjenkjenning (standard fra 1.10.0)
+
+Journalnotatet i PasientSky har en fast etikett over hvert felt
+(`.SOAP-field-label`: «Anamnese», «Kliniske funn», «Vurdering»,
+«Behandlingsplan»). Utvidelsen finner etikettene i alle frames, parer hver
+med skrivefeltet rett under, og fordeler delene slik:
+
+1. **Manuell kobling** (hvis du har en) går foran. Etiketten fra den brukes
+   også når PasientSky-framen har fått ny adresse.
+2. **Navn:** overskriften matches mot etiketten — likt navn, vanlige synonymer
+   (Funn/US/Objektivt → Kliniske funn, Plan/Tiltak → Behandlingsplan,
+   Sykehistorie/Subjektivt → Anamnese, Diagnose → Vurdering) eller ord som
+   inngår (Plan ⊂ Behandlingsplan).
+3. **Rekkefølge:** overskrifter uten navnetreff fylles i samme rekkefølge som
+   feltene, men bare når notatet har nøyaktig like mange felt som det er
+   overskrifter.
+
+Sikkerhet: skrivebeskyttede og skjulte notater hoppes over. Er flere notater
+åpne samtidig, velges notatet der markøren sist sto; ellers fylles ingenting,
+og du får beskjed om å klikke i riktig notat og velge **«Lim inn tekst»** i
+popupen. Finner utvidelsen ingen journalfelt, vises en feilmelding og panelet
+nede til venstre med **«Koble felt manuelt»**. Les alltid gjennom før lagring.
+
+Automatisk gjenkjenning kan slås av i innstillingene. Da brukes bare manuell
+kobling, som før.
+
+### Manuell kobling (reserve)
+
+Fungerer ikke gjenkjenningen (f.eks. hvis PasientSky endrer journalvisningen),
+kan feltene kobles manuelt: popup → **«Koble journalfelt manuelt»** og klikk
+på felt 1, 2, 3 og 4. Utvidelsen husker dem (robust selektor + kjennetegn +
+hvilken frame de ligger i). Innholdsskriptet kjører i alle frames, så felter
+inne i iframes treffes også.
 
 ## Installasjon (utviklermodus)
 
@@ -44,14 +73,16 @@ så felter inne i iframes treffes også.
 1. **Innstillinger** (høyreklikk på utvidelsen → Alternativer, eller via popup):
    Skriv inn de 4 faktiske overskriftene i notatet, i samme rekkefølge som
    feltene i PasientSky. Standard er `OVERSKRIFT1`–`OVERSKRIFT4`.
-2. **Koble felt:** Åpne journalen i PasientSky, trykk **«Koble felt»** i panelet
-   nede til venstre, og klikk på felt 1, deretter felt 2, 3 og 4. Koblingen
-   lagres og brukes til den nullstilles eller læres på nytt.
+2. Ingen feltkobling trengs — journalfeltene finnes automatisk. (Manuell
+   kobling via popupen er reserve, se over.)
 
 ## Daglig bruk
 
 1. I FastlegeKI: trykk **«Overfør tekst»** (knappen inni notatfeltet).
-2. Bytt til PasientSky-fanen – feltene fylles automatisk.
+2. Bytt til PasientSky-fanen – feltene fylles automatisk, og en bekreftelse
+   viser hvilket felt hver del havnet i.
+3. Var journalnotatet ikke åpent ennå: åpne det, og velg **«Lim inn tekst»**
+   i popupen.
 
 ## KI-generert svar på e-konsultasjon (Claude)
 
@@ -224,6 +255,8 @@ innstillingene kommer via sync.
   (eksisterende innhold i feltet overskrives ikke med tom tekst).
 - **Ta med overskriftslinjen:** Avgjør om selve overskriften limes inn sammen med
   innholdet.
+- **Finn journalfeltene automatisk:** På som standard. Innstillingssiden viser
+  hvilke felt som ble brukt ved siste utfylling.
 - **Kildefelt:** CSS-selektor for feltet i FastlegeKI (standard `#responseBox`).
   Brukes til plassering av knappen og som reserve.
 - **«Kopier»-knapp:** CSS-selektor for FastlegeKI sin kopier-knapp (standard
@@ -234,10 +267,10 @@ innstillingene kommer via sync.
 | Fil | Rolle |
 |-----|-------|
 | `manifest.json` | MV3-manifest, matcher og content scripts |
-| `util.js` | Felles hjelpere (deling, selektorer, fylling, toast) |
+| `util.js` | Felles hjelpere (deling, selektorer, journalfelt-gjenkjenning, fylling, toast) |
 | `source.js` | FastlegeKI: «Overfør tekst»-knapp (bruker FastlegeKI sin «Kopier») |
 | `copyhook.js` | FastlegeKI (sidens egen kontekst): fanger teksten «Kopier» legger på utklippstavlen |
-| `destination.js` | PasientSky: lær-felt-modus + innliming (alle frames) |
+| `destination.js` | PasientSky: automatisk feltgjenkjenning, lær-felt-modus (reserve) + innliming (alle frames), samlet bekreftelse i toppvinduet |
 | `icons.js` | Automatisk ikon og norsk alfabetisk sortering for hurtigknapper (linjen og innstillingene) |
 | `dialog.js` | PasientSky: KI-linje for svar og utgående melding (PasientSky og eKontakt/Helsenorge), hurtigknapper, prøvesvar-panel; linjen tegnes i hovedvinduet for felt i iframe-vinduer |
 | `early.js` | PasientSky (toppvindu, lastes først): hindrer at eKontakt-vinduet lukkes når du klikker i KI-linjen |

@@ -8,7 +8,8 @@
   }
   function send(action) {
     activeTab().then((tab) => {
-      if (tab) chrome.tabs.sendMessage(tab.id, { action }, () => void chrome.runtime.lastError);
+      // trigger: samme id i alle frames, så toppvinduet kan samle tilbakemeldingene
+      if (tab) chrome.tabs.sendMessage(tab.id, { action, trigger: Date.now() }, () => void chrome.runtime.lastError);
       window.close();
     });
   }
