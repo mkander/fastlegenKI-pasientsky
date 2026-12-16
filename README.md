@@ -186,17 +186,27 @@ Når ingen manuell kobling passer, ser KI-linjen selv etter:
 
 | Visning | Kjennetegn | Fylles |
 |---------|-----------|--------|
-| Ny melding / eKontakt | felt merket «Emne»/«Tittel» fulgt av et tekstfelt | emne + tekst |
+| Ny melding / eKontakt | emnefelt («Emne»/«Tittel», eller name/id/formcontrolname med «subject») fulgt av et tekstfelt – uansett hva tekstfeltet heter | emne + tekst |
 | Reseptfornyelse | «Forespørsel om reseptfornyelse», listen under, «Beskjed»-felt | Beskjed (KI-en får bare listen) |
 | Svar (dialog, Helsenorge) | tekstfelt merket «Svar»/«Beskjed» (etikett eller plassholder, f.eks. «Skriv svar…») | svarfeltet |
 
 «Merket» betyr etikett, plassholder, aria-label eller kort tekst rett foran
 feltet. Journalfeltene regnes aldri som meldingsfelt.
 
+Rekkefølge: manuell kobling for ny melding → reseptfornyelse → emnefelt →
+manuell svarkobling → svarfelt. Et emnefelt betyr altså alltid ny melding,
+også om en svarkobling passer i samme vindu. Unntaket er et emne som er
+forhåndsutfylt med «SV:»/«Re:» (svarskjema).
+
+**Hvorfor ble visningen tolket slik?** Hold musa over «Generer»-knappen.
+Da vises f.eks. «Gjenkjent som: Ny melding – fant emnefelt (automatisk)» eller
+«Gjenkjent som: Svar – manuell kobling (Helsenorge-svar)».
+
 I svarvisninger må KI-en vite hvilken tekst som er pasientens melding. Er den
 ikke koblet, gir «Generer svar» beskjed om å klikke på meldingen (ingenting
 sendes før det). Klikket huskes og gjelder alle dialoger av samme type.
 Klikk i skrivefelt telles ikke, og etter ett minutt gir utvidelsen opp.
+Pasientmeldingen hentes aldri fra et skjult (lukket) vindu.
 
 **Koblinger tåler ny vindusadresse:** PasientSky-vinduer er iframer som kan få
 ny adresse (f.eks. med dialog-ID) hver gang. Koblinger, både manuelle og
