@@ -63,22 +63,40 @@ Utvidelsen er laget av Helsekode og er ikke tilknyttet eller godkjent av Pasient
 
 ## 4. Personvernpraksis
 
-Feltene under er på engelsk, fordi det er språket gjennomgangen sikrest forstår.
-
-**Single purpose:**
+**Ett formål:**
 
 ```text
-Helps general practitioners document consultations and answer patients in the PasientSky electronic health record: it moves note text from FastlegeKI into PasientSky's journal fields, drafts patient messages with Claude (Anthropic), and expands the user's own text shortcuts.
+Hjelper fastleger med å dokumentere konsultasjoner og svare pasienter i journalsystemet PasientSky: flytter notattekst fra FastlegeKI inn i journalfeltene, lager forslag til pasientmeldinger med Claude (Anthropic) og utvider brukerens egne tekstforkortelser.
 ```
 
-**Begrunnelse for tillatelser:**
+**Begrunnelse for tillatelser** (én tekst per felt):
 
-| Tillatelse | Tekst |
-|---|---|
-| `storage` | `Stores the user's settings (journal headings, message templates, text shortcuts, sender name, Anthropic API key) and short-lived state that passes the note text from the FastlegeKI tab to the PasientSky tab. Note text is deleted after one hour and when Chrome restarts.` |
-| `clipboardWrite` | `Puts the short journal note that accompanies a drafted patient reply on the clipboard, so the doctor can paste it into the health record.` |
-| `scripting` | `Registers the text-shortcut content script on the extra websites the user adds in the settings page (only after the user grants permission for that site).` |
-| Vertstillatelser | `pasientsky.no: fills the journal fields and shows the message assistant in the PasientSky health record. fastlegen.com: reads the note when the user clicks "Transfer text" in FastlegeKI. api.anthropic.com: sends the user's request to Claude with the user's own API key. Optional access to other sites is requested one site at a time, only when the user adds that site for text shortcuts.` |
+Begrunnelse for `storage`:
+
+```text
+Lagrer brukerens innstillinger: overskriftene i journalnotatet, maler for meldinger, tekstforkortelser, avsendernavn og brukerens egen API-nøkkel til Anthropic. Brukes også til å flytte notatteksten fra FastlegeKI-fanen til PasientSky-fanen. Overført tekst slettes etter én time og når Chrome startes på nytt, og en hentet pasientmelding slettes straks svaret er laget.
+```
+
+Begrunnelse for `clipboardWrite`:
+
+```text
+Når utvidelsen lager et forslag til svar til pasienten, lager den også et kort journalnotat. Notatet legges på utklippstavlen, slik at legen kan lime det inn i journalen. Maler med journalnotat bruker det samme.
+```
+
+Begrunnelse for `scripting`:
+
+```text
+Brukes til å slå på tekstforkortelser (hotstrings) på nettsteder brukeren selv legger til under Innstillinger, i tillegg til PasientSky og FastlegeKI. Utvidelsen registrerer da skriptet for tekstforkortelser på det nettstedet. Chrome spør brukeren om tillatelse for hvert nettsted først.
+```
+
+Begrunnelse for vertstillatelse:
+
+```text
+pasientsky.no: fyller ut journalfeltene og viser KI-linjen ved meldinger i journalsystemet PasientSky.
+fastlegen.com: leser notatet i FastlegeKI når brukeren trykker «Overfør tekst».
+api.anthropic.com: sender brukerens forespørsel om et forslag til Claude, med brukerens egen API-nøkkel, og bare når brukeren trykker «Generer svar».
+Tilgang til andre nettsteder (*://*/*) er valgfri og gis aldri ved installasjon. Chrome spør om ett nettsted om gangen, og bare når brukeren selv legger til et nettsted for tekstforkortelser.
+```
 
 **Ekstern kode:** *Nei, jeg bruker ikke ekstern kode.* All kode ligger i pakken. Utvidelsen henter
 bare data (svar fra Claude), aldri skript.
@@ -102,7 +120,7 @@ kredittvurdering).
 **Instruksjoner for testing** (hvis dashbordet spør):
 
 ```text
-PasientSky is a closed electronic health record for Norwegian GP clinics, so reviewers cannot log in. The settings page (right-click the toolbar icon → Options) works without login and shows all options, including the disclosure and consent for the AI feature. The extension only sends data to api.anthropic.com, and only after the user has entered their own API key, confirmed the disclosure and clicked "Generate reply".
+PasientSky er et lukket journalsystem for norske legekontor, så det er ikke mulig å logge inn for å teste. Innstillingssiden (høyreklikk på ikonet → Alternativer) virker uten innlogging og viser alle valg, også opplysningen om og samtykket til KI-funksjonen. Utvidelsen sender bare data til api.anthropic.com, og bare etter at brukeren har lagt inn sin egen API-nøkkel, bekreftet opplysningen og trykket «Generer svar».
 ```
 
 ## 5. Distribusjon
