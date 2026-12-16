@@ -290,6 +290,9 @@ async function generate({ mode, stikkord, melding, materiale }) {
   if (!ai.apiKey) {
     return { ok: false, error: "Ingen API-nøkkel. Åpne innstillingene og legg inn Anthropic API-nøkkel." };
   }
+  if (ai.consent !== true) {
+    return { ok: false, error: "Bekreft under Innstillinger → KI-generert svar at meldingsteksten kan sendes til Anthropic (Claude)." };
+  }
   const sender = senderFrom((await sGet("settings")).settings);
   if (!sender.name) {
     return { ok: false, error: "Skriv inn navnet ditt under Innstillinger → Avsender først (brukes i hilsenen)." };
@@ -584,8 +587,19 @@ async function init() {
   await updateHotstringRegistration();
 }
 
-chrome.runtime.onInstalled.addListener(() => { init(); });
-chrome.runtime.onStartup.addListener(() => { init(); });
+// Pasienttekst i lokal lagring (overført journaltekst, hentet pasientmelding)
+// skal ikke overleve en omstart av Chrome, og overført tekst slettes uansett
+// etter en time (samme grense som F.getTransfer i util.js).
+const TRANSFER_TTL_MS = 60 * 60 * 1000;
+function purgePatientText(all) {
+  chrome.storage.local.get("transfer", ({ transfer }) => {
+    const stale = !transfer || !transfer.ts || Date.now() - transfer.ts > TRANSFER_TTL_MS;
+    chrome.storage.local.remove(all || stale ? ["transfer", "dialogExtract"] : ["dialogExtract"]);
+  });
+}
+
+chrome.runtime.onInstalled.addListener(() => { purgePatientText(false); init(); });
+chrome.runtime.onStartup.addListener(() => { purgePatientText(true); init(); });
 
 chrome.storage.onChanged.addListener((changes, area) => {
   if (area === "sync" && changes.hsDomains) updateHotstringRegistration();

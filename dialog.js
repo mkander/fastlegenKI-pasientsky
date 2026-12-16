@@ -316,6 +316,7 @@
     const promise = new Promise((resolve, reject) => {
       const timer = setTimeout(() => {
         pendingExtract = null;
+        F.remove("dialogExtract");
         reject(notFound("Fikk ikke hentet pasientmeldingen. Koble " + KINDS[name].label + " på nytt."));
       }, auto ? 2000 : 4000); // automatisk svarfelt: be raskere om et klikk
       pendingExtract = {
@@ -334,6 +335,8 @@
       if (pendingExtract && pendingExtract.req === v.req) {
         if (v.error) pendingExtract.reject(new Error(v.error));
         else pendingExtract.resolve(v.text);
+        // Pasientmeldingen skal ikke bli liggende i lagringen.
+        F.remove("dialogExtract");
       }
       return;
     }

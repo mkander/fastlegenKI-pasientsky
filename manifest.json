@@ -1,11 +1,17 @@
 {
   "manifest_version": 3,
   "name": "FastlegeKI → PasientSky",
-  "version": "1.12.0",
-  "description": "Overfører notattekst fra FastlegeKI til PasientSky, genererer KI-forslag til meldinger med Claude, og utvider hotstrings til tekst (også via hurtigtaster).",
+  "version": "1.13.0",
+  "description": "Overfører notater fra FastlegeKI til PasientSky, lager KI-forslag til pasientmeldinger med Claude og utvider hotstrings.",
+  "homepage_url": "https://helsekode.no/fastlegeki-pasientsky/",
+  "icons": {
+    "16": "icons/icon16.png",
+    "32": "icons/icon32.png",
+    "48": "icons/icon48.png",
+    "128": "icons/icon128.png"
+  },
   "permissions": [
     "storage",
-    "activeTab",
     "clipboardWrite",
     "scripting"
   ],
@@ -23,7 +29,11 @@
   "options_page": "options.html",
   "action": {
     "default_popup": "popup.html",
-    "default_title": "FastlegeKI → PasientSky"
+    "default_title": "FastlegeKI → PasientSky",
+    "default_icon": {
+      "16": "icons/icon16.png",
+      "32": "icons/icon32.png"
+    }
   },
   "content_scripts": [
     {
