@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "FastlegeKI → PasientSky",
-  "version": "1.13.1",
+  "version": "1.13.2",
   "description": "Overfører notater fra FastlegeKI til PasientSky, lager KI-forslag til pasientmeldinger med Claude og utvider hotstrings.",
   "homepage_url": "https://helsekode.no/fastlegeki-pasientsky/",
   "icons": {

@@ -54,6 +54,13 @@
       document.addEventListener("flk-copied", onCopied);
       const timer = setTimeout(async () => {
         // ingen tekst fanget: prøv å lese utklippstavlen direkte
+        // (ikke hvis siden sperrer Clipboard API-et – det gir bare en feil i Chrome)
+        let allowed = !!navigator.clipboard;
+        try {
+          const pp = document.permissionsPolicy || document.featurePolicy;
+          if (allowed && pp && typeof pp.allowsFeature === "function") allowed = pp.allowsFeature("clipboard-read");
+        } catch (e) {}
+        if (!allowed) { finish(""); return; }
         try { finish(await navigator.clipboard.readText()); } catch (e) { finish(""); }
       }, 1500);
       try { copyBtn.click(); } catch (e) { finish(""); }

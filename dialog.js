@@ -463,12 +463,25 @@
     return n;
   }
 
+  // PasientSky sperrer Clipboard API-et med Permissions-Policy. Da logger
+  // Chrome et brudd for hvert forsøk, så vi går rett til execCommand("copy")
+  // (som ikke styres av den policyen, og som tillatelsen clipboardWrite dekker).
+  function clipboardApiAllowed() {
+    try {
+      const pp = document.permissionsPolicy || document.featurePolicy;
+      if (pp && typeof pp.allowsFeature === "function") return pp.allowsFeature("clipboard-write");
+    } catch (e) {}
+    return true;
+  }
+
   async function tryCopy(text) {
     if (!text) return true;
-    try {
-      await navigator.clipboard.writeText(text);
-      return true;
-    } catch (e) {}
+    if (navigator.clipboard && clipboardApiAllowed()) {
+      try {
+        await navigator.clipboard.writeText(text);
+        return true;
+      } catch (e) {}
+    }
     try {
       const prev = document.activeElement;
       const ta = document.createElement("textarea");
