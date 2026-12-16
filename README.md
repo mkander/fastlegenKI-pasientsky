@@ -276,9 +276,15 @@ passordfelt.
   til 1.9.0 — en eldre innstillingsside forstår ikke objektformatet.
 
 Aktive domener styres i innstillingene (standard: pasientsky.no og
-fastlegen.com). Nye domener krever en engangs-tillatelse per maskin — Chrome
-spør når du legger til domenet, og på andre maskiner vises en
-«Gi tilgang»-knapp i innstillingene.
+fastlegen.com). I tillegg kan du velge google.com og intercom.com (gjelder også
+underdomener, f.eks. mail.google.com og app.intercom.com). De krever en
+engangs-tillatelse per maskin — Chrome spør når du legger til domenet, og på
+andre maskiner vises en «Gi tilgang»-knapp i innstillingene.
+
+Utvidelsen ber ikke om tilgang til alle nettsteder, fordi det gir en grundigere
+og tregere gjennomgang i Chrome Web Store. Et nytt domene legges inn i
+`optional_host_permissions` i `manifest.json` (som `https://*.domene.no/*`) og
+krever en ny versjon. Innstillingene leser listen derfra.
 
 ## Personvern
 
@@ -383,6 +389,7 @@ innstillingene kommer via sync.
 
 ## Tilpasning av domener
 
-Utvidelsen matcher `*.fastlegen.com` og `*.pasientsky.no`. Kjører du FastlegeKI
-eller PasientSky på andre domener (f.eks. via Helsenett), legg dem til under
-`host_permissions` og `content_scripts.matches` i `manifest.json`.
+Utvidelsen matcher `https://*.fastlegen.com` og `https://*.pasientsky.no`.
+Kjører du FastlegeKI eller PasientSky på andre domener (f.eks. via Helsenett),
+legg dem til under `host_permissions` og `content_scripts.matches` i
+`manifest.json`. Domener for hotstrings: se Hotstrings over.

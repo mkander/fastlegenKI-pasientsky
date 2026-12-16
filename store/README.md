@@ -86,7 +86,7 @@ Når utvidelsen lager et forslag til svar til pasienten, lager den også et kort
 Begrunnelse for `scripting`:
 
 ```text
-Brukes til å slå på tekstforkortelser (hotstrings) på nettsteder brukeren selv legger til under Innstillinger, i tillegg til PasientSky og FastlegeKI. Utvidelsen registrerer da skriptet for tekstforkortelser på det nettstedet. Chrome spør brukeren om tillatelse for hvert nettsted først.
+Brukes til å slå på tekstforkortelser (hotstrings) på google.com og intercom.com når brukeren selv legger dem til under Innstillinger, i tillegg til PasientSky og FastlegeKI. Utvidelsen registrerer da skriptet for tekstforkortelser på det nettstedet. Chrome spør brukeren om tillatelse først.
 ```
 
 Begrunnelse for vertstillatelse:
@@ -95,7 +95,7 @@ Begrunnelse for vertstillatelse:
 pasientsky.no: fyller ut journalfeltene og viser KI-linjen ved meldinger i journalsystemet PasientSky.
 fastlegen.com: leser notatet i FastlegeKI når brukeren trykker «Overfør tekst».
 api.anthropic.com: sender brukerens forespørsel om et forslag til Claude, med brukerens egen API-nøkkel, og bare når brukeren trykker «Generer svar».
-Tilgang til andre nettsteder (*://*/*) er valgfri og gis aldri ved installasjon. Chrome spør om ett nettsted om gangen, og bare når brukeren selv legger til et nettsted for tekstforkortelser.
+google.com og intercom.com (valgfritt): tekstforkortelser i Gmail, Google-dokumenter og Intercom. Tilgangen gis aldri ved installasjon. Chrome spør først når brukeren selv legger til nettstedet for tekstforkortelser.
 ```
 
 **Ekstern kode:** *Nei, jeg bruker ikke ekstern kode.* All kode ligger i pakken. Utvidelsen henter
@@ -117,10 +117,10 @@ kredittvurdering).
 
 **Personvernerklæring:** `https://helsekode.no/fastlegeki-pasientsky/personvern/`
 
-**Instruksjoner for testing** (hvis dashbordet spør):
+**Testveiledning** (la brukernavn og passord stå tomme; lim dette inn i «Ytterligere veiledning», maks 500 tegn):
 
 ```text
-PasientSky er et lukket journalsystem for norske legekontor, så det er ikke mulig å logge inn for å teste. Innstillingssiden (høyreklikk på ikonet → Alternativer) virker uten innlogging og viser alle valg, også opplysningen om og samtykket til KI-funksjonen. Utvidelsen sender bare data til api.anthropic.com, og bare etter at brukeren har lagt inn sin egen API-nøkkel, bekreftet opplysningen og trykket «Generer svar».
+PasientSky er et lukket journalsystem med ekte pasientdata, så vi kan ikke gi testkonto. Innstillingene (høyreklikk på ikonet → Alternativer) virker uten innlogging og viser alle valg, også opplysningen om og samtykket til KI-funksjonen. Hotstrings kan testes på google.com: lag en hotstring, legg til google.com under «Aktive domener», gi tilgang og skriv koden i søkefeltet. Data sendes bare til api.anthropic.com, med brukerens egen API-nøkkel, når brukeren trykker «Generer svar».
 ```
 
 ## 5. Distribusjon
