@@ -29,8 +29,11 @@
  * og utfyllingen skjer i framen som eier feltene. Ellers (felt i toppvinduet,
  * eller dypere nøstet) tegnes linjen i framen selv som før.
  *
- * Automatisk gjenkjenning (når ingen manuell kobling passer):
- *   - utgående: et felt merket «Emne»/«Tittel» fulgt av et tekstfelt
+ * Automatisk gjenkjenning (rekkefølge: manuell utgående → reseptfornyelse →
+ * emnefelt → manuell svar → svarfelt):
+ *   - utgående: et emnefelt («Emne»/«Tittel», eller name/id o.l. «subject»)
+ *     fulgt av et tekstfelt. Et emnefelt som ikke er forhåndsutfylt med
+ *     «SV:»/«Re:» betyr alltid ny melding – også om en svarkobling passer.
  *   - reseptfornyelse: teksten «Forespørsel om reseptfornyelse», listen
  *     under den og «Beskjed»-feltet
  *   - svar: et tekstfelt merket «Svar»/«Beskjed» (etikett eller plassholder).
@@ -277,7 +280,7 @@
     if (!el) return { error: "Fant ikke pasientmeldingen – koble på nytt." };
     const text = readMessageText(el);
     if (!text) return { error: "Pasientmeldingen ser tom ut – koble på nytt." };
-    return { text };
+    return { text, el };
   }
 
   async function getPatientMessage(name) {
@@ -313,7 +316,7 @@
       const timer = setTimeout(() => {
         pendingExtract = null;
         reject(notFound("Fikk ikke hentet pasientmeldingen. Koble " + KINDS[name].label + " på nytt."));
-      }, 4000);
+      }, auto ? 2000 : 4000); // automatisk svarfelt: be raskere om et klikk
       pendingExtract = {
         req,
         resolve: (t) => { clearTimeout(timer); pendingExtract = null; resolve(t); },
@@ -341,7 +344,9 @@
     // vindustype» kunne et annet åpent vindu – en annen pasient – svart.
     if (!map.message || map.message.key !== F.frameKey()) return;
     const r = extractHere(map);
-    await F.set({ dialogExtract: { req: v.req, text: r.text, error: r.error } });
+    // Et skjult (lukket/bakgrunns-) vindu skal ikke levere en gammel melding.
+    if (r.el && !F.isVisible(r.el)) return;
+    await F.set({ dialogExtract: { req: v.req, text: r.text || null, error: r.error } });
   }
 
   /* ---------------- generering og utfylling (framen som eier feltene) ---------------- */
@@ -729,13 +734,16 @@
       positionPanel();
     }
 
-    function show(newMode, rectFn) {
+    function show(newMode, rectFn, reason) {
       getRect = rectFn;
       if (!busy) {
         mode = newMode;
         const key = newMode + "|" + qbVersion;
         if (key !== renderedKey) { render(); renderedKey = key; }
       }
+      // Hvorfor visningen ble tolket slik (hold musa over Generer-knappen).
+      const gen = bar && bar.querySelector("#flk-ai-generate");
+      if (gen) gen.title = reason ? "Gjenkjent som: " + reason : "";
       reposition();
     }
 
@@ -837,8 +845,14 @@
       const m = maps[name];
       const subjEl = ownedEl(m.subject);
       const bodyEl = subjEl ? ownedEl(m.body) : null;
-      if (subjEl && bodyEl) return { kind: name, anchor: bodyEl };
+      if (subjEl && bodyEl) return { kind: name, anchor: bodyEl, reason: "Ny melding – manuell kobling (" + KINDS[name].label + ")" };
     }
+    // Reseptfornyelse og emnefelt avgjør visningen før svarkoblingene: en
+    // svarkobling kan ellers treffe tekstfeltet i et ny melding-vindu av
+    // samme type (koblinger gjelder alle vinduer av samme type).
+    const ctx = autoContext();
+    const early = ctx && (autoRx(ctx) || autoOutgoing(ctx));
+    if (early) return early;
     let best = null;
     for (const name of ["hnRx", "hnReply", "dialog"]) {
       const m = maps[name];
@@ -847,13 +861,16 @@
       const score = !m.message ? 0
         : !F.sameFrame(m.message.key) ? 1
         : findMessageEl(m.message) ? 2 : 0;
-      if (!best || score > best.score) best = { kind: name, anchor: replyEl, score };
+      if (!best || score > best.score) best = { kind: name, anchor: replyEl, score, reason: "Svar – manuell kobling (" + KINDS[name].label + ")" };
     }
-    return best || autoDetect();
+    return best || (ctx && autoReply(ctx));
   }
 
   /* ---------------- automatisk gjenkjenning av meldingsfelt ---------------- */
-  const SUBJECT_NAMES = ["emne", "tittel"];
+  const SUBJECT_RE = /(^| )(emne|tittel)( |$)/;               // i etikett/plassholder
+  const SUBJECT_ATTR_RE = /subject|emne|tittel/i;              // i name/id/formcontrolname o.l.
+  const SUBJECT_ATTRS = ["name", "id", "formcontrolname", "ng-reflect-name", "data-testid", "data-test", "data-cy", "data-field"];
+  const REPLY_SUBJECT_RE = /^\s*(sv|re|svar|vs|fw|fwd)\s*:/i;    // forhåndsutfylt i et svarskjema
   const REPLY_NAMES = ["svar", "ditt svar", "skriv svar", "skriv et svar", "svar til pasient",
     "svar til pasienten", "svarmelding", "beskjed", "beskjed til pasient", "beskjed til pasienten"];
   const REPLY_RE = /^(skriv )?(et |ditt )?svar( |$)|svar til pasient/;
@@ -917,7 +934,9 @@
     return null;
   }
 
-  function autoDetect() {
+  // Felles grunnlag for gjenkjenningen i denne framen (null = ingen
+  // meldingsvisning her eller automatikken er av).
+  function autoContext() {
     if (!autoMsg || !document.body) return null;
     // rask sjekk: ingen flerlinjefelt → ingen meldingsvisning her
     if (!document.querySelector('textarea,[contenteditable]:not([contenteditable="false"])')) return null;
@@ -925,32 +944,62 @@
     // journalfeltene (Draft.js med SOAP-etikett) er aldri meldingsfelt
     const isJournal = (m) => !!(m.closest && m.closest('[class*="SOAP" i]')) ||
       fieldNames(m).some((n) => JOURNAL_NAMES.indexOf(n) !== -1);
-    const multi = roots.filter((m) => isMultiline(m) && !isJournal(m));
+    const usable = roots.filter((m) => !isJournal(m));
+    const multi = usable.filter(isMultiline);
     if (!multi.length) return null;
-    const isReply = (m) => fieldNames(m).some((n) => REPLY_NAMES.indexOf(n) !== -1 || REPLY_RE.test(n));
+    return { roots: usable, multi };
+  }
 
-    // 1) reseptfornyelse: legemiddellisten under overskriften + Beskjed-feltet
-    const rx = findTextEl(RX_ANCHOR);
-    if (rx) {
-      const list = Array.from(document.querySelectorAll("ul,ol"))
-        .find((l) => before(rx, l) && F.isVisible(l) && !F.isOwnUi(l) && (l.textContent || "").trim());
-      const reply = multi.find((m) => fieldNames(m).indexOf("beskjed") !== -1) ||
-        (list && multi.find((m) => before(list, m)));
-      if (list && reply) return { kind: "hnRx", anchor: reply, els: { message: list, reply }, auto: true };
+  function isSubjectField(n) {
+    if (fieldNames(n).some((x) => SUBJECT_RE.test(x))) return true;
+    for (const a of SUBJECT_ATTRS) {
+      const v = n.getAttribute(a);
+      if (v && SUBJECT_ATTR_RE.test(v)) return true;
     }
-    // 2) utgående: emnefelt + første tekstfelt etter det (som ikke er et svarfelt)
-    for (const subj of roots) {
-      if (isMultiline(subj) || !fieldNames(subj).some((n) => SUBJECT_NAMES.indexOf(n) !== -1)) continue;
-      const body = multi.find((m) => before(subj, m));
-      if (body && !isReply(body)) {
-        return { kind: helsenorgeish() ? "hnOut" : "outgoing", anchor: body, els: { subject: subj, body }, auto: true };
+    return false;
+  }
+  const fieldValue = (n) => String(n.value != null ? n.value : (n.textContent || ""));
+
+  // 1) reseptfornyelse: legemiddellisten under overskriften + Beskjed-feltet
+  function autoRx(ctx) {
+    const rx = findTextEl(RX_ANCHOR);
+    if (!rx) return null;
+    const list = Array.from(document.querySelectorAll("ul,ol"))
+      .find((l) => before(rx, l) && F.isVisible(l) && !F.isOwnUi(l) && (l.textContent || "").trim());
+    const reply = ctx.multi.find((m) => fieldNames(m).indexOf("beskjed") !== -1) ||
+      (list && ctx.multi.find((m) => before(list, m)));
+    if (!list || !reply) return null;
+    return { kind: "hnRx", anchor: reply, els: { message: list, reply }, auto: true,
+      reason: "Reseptfornyelse – fant «Forespørsel om reseptfornyelse» (automatisk)" };
+  }
+
+  // 2) utgående: emnefelt + første tekstfelt etter det. Tekstfeltets egen
+  // etikett («Beskjed», «Melding» …) spiller ingen rolle. Et emne som er
+  // forhåndsutfylt med «SV:»/«Re:» hører til et svarskjema.
+  function autoOutgoing(ctx) {
+    for (const subj of ctx.roots) {
+      if (!isSubjectField(subj) || REPLY_SUBJECT_RE.test(fieldValue(subj))) continue;
+      const body = ctx.multi.find((m) => m !== subj && before(subj, m) && !isSubjectField(m));
+      if (body) {
+        return { kind: helsenorgeish() ? "hnOut" : "outgoing", anchor: body, els: { subject: subj, body }, auto: true,
+          reason: "Ny melding – fant emnefelt (automatisk)" };
       }
     }
-    // 3) svar: tekstfelt merket «Svar»/«Beskjed»
-    const reply = multi.find(isReply);
-    if (reply) return { kind: helsenorgeish() ? "hnReply" : "dialog", anchor: reply, els: { reply }, auto: true };
     return null;
   }
+
+  // 3) svar: tekstfelt merket «Svar»/«Beskjed»
+  function autoReply(ctx) {
+    for (const m of ctx.multi) {
+      const hit = fieldNames(m).find((n) => REPLY_NAMES.indexOf(n) !== -1 || REPLY_RE.test(n));
+      if (hit) {
+        return { kind: helsenorgeish() ? "hnReply" : "dialog", anchor: m, els: { reply: m }, auto: true,
+          reason: "Svar – fant svarfelt merket «" + hit + "» (automatisk)" };
+      }
+    }
+    return null;
+  }
+
 
   /* ---------------- toppvinduet: linje for felt i en iframe ---------------- */
   // remote: { iframe, win, token, mode, rect, seen } — siste rapport fra en
@@ -1008,6 +1057,7 @@
     if (found) {
       const r = found.anchor.getBoundingClientRect();
       msg.mode = KINDS[found.kind].mode;
+      msg.reason = found.reason || "";
       msg.rect = { left: r.left, top: r.top, width: r.width, height: r.height };
     }
     reported = !!found;
@@ -1050,7 +1100,7 @@
     }
     // Hold på nåværende vindu så lenge det er aktivt (unngå flimring mellom to)
     if (remote && remote.token !== d.token && Date.now() - remote.seen < 2000 && remote.iframe.isConnected) return;
-    remote = { iframe, win: e.source, token: d.token, mode: d.mode, rect: d.rect, seen: Date.now() };
+    remote = { iframe, win: e.source, token: d.token, mode: d.mode, rect: d.rect, reason: d.reason || "", seen: Date.now() };
     if (window.__flkEarly) window.__flkEarly.frameId = iframe.id || null;
     topTick();
   });
@@ -1091,7 +1141,7 @@
       if (Date.now() - reportSince < 1500) return; // venter på svar fra toppvinduet
     }
     if (isTop) source = "local";
-    ui.show(mode, localRect);
+    ui.show(mode, localRect, found.reason);
   }
 
   // Toppvinduet uten egne felt: tegn linjen for en under-iframe.
@@ -1100,7 +1150,7 @@
     if (remote && (!remote.iframe.isConnected || Date.now() - remote.seen > 2500)) remote = null;
     if (!remote) { ui.hide(); return; }
     source = "remote";
-    ui.show(remote.mode, remoteRect);
+    ui.show(remote.mode, remoteRect, remote.reason);
   }
 
   /* ---------------- storage-endringer ---------------- */
