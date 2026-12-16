@@ -4,7 +4,7 @@
 (function () {
   "use strict";
   if (window.FLK) return; // unngå dobbel-injeksjon (PasientSky har mange frames)
-  console.log("[FLK] util.js v18 lastet i", location.href);
+  console.log("[FLK] util.js v19 lastet i", location.href);
 
   const DEFAULTS = {
     headings: ["OVERSKRIFT1", "OVERSKRIFT2", "OVERSKRIFT3", "OVERSKRIFT4"],
@@ -12,7 +12,9 @@
     sourceField: "#responseBox",
     copyButton: "#copyBtn",
     autoFields: true,    // finn journalfeltene automatisk (manuell kobling er reserve)
-    autoMsgFields: true  // finn meldingsfeltene automatisk (manuell kobling går foran)
+    autoMsgFields: true, // finn meldingsfeltene automatisk (manuell kobling går foran)
+    senderName: "",      // avsender: navnet i hilsenen («Hilsen <navn>»)
+    senderOffice: ""     // legekontor: andre linje i hilsenen
   };
 
   /* ---------- storage (promise-wrappere) ----------
@@ -733,6 +735,27 @@
     toastTimer = setTimeout(() => { t.className = "flk-toast"; }, 4200);
   }
 
+  /* ---------- avsender (hilsen) ---------- */
+  function signatureFor(settings) {
+    const name = String((settings && settings.senderName) || "").trim();
+    const office = String((settings && settings.senderOffice) || "").trim();
+    return name ? "Hilsen " + name + (office ? "\n" + office : "") : "";
+  }
+  // Bytt {signatur}, {navn} og {legekontor} i en mal. missing = malen bruker
+  // navnet, men avsender er ikke fylt ut i innstillingene.
+  function applySender(text, settings) {
+    const t = String(text || "");
+    if (!/\{(signatur|navn|legekontor)\}/i.test(t)) return { text: t, missing: false };
+    const name = String((settings && settings.senderName) || "").trim();
+    const office = String((settings && settings.senderOffice) || "").trim();
+    return {
+      text: t.replace(/\{signatur\}/gi, signatureFor(settings))
+        .replace(/\{navn\}/gi, name)
+        .replace(/\{legekontor\}/gi, office),
+      missing: !name && /\{(signatur|navn)\}/i.test(t)
+    };
+  }
+
   function frameKey() {
     return location.origin + location.pathname;
   }
@@ -760,7 +783,7 @@
     splitByHeadings, normHeading,
     isEditable, editableFrom, cssPath, captureAttrs, findElement,
     normName, findJournalFields, assignJournalFields, sameFrame,
-    visibleEditors: editorRoots, isVisible, isOwnUi,
+    visibleEditors: editorRoots, isVisible, isOwnUi, signatureFor, applySender,
     setNativeValue, fillField, fillContentEditable, toast, frameKey
   };
 })();

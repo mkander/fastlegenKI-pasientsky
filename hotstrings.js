@@ -4,7 +4,8 @@
  *
  * Virkemåte: skriv en kode (f.eks. "mvh") i et tekstfelt og trykk
  * mellomrom/enter/tab — koden byttes ut med teksten definert i innstillingene
- * (sync-nøkler "hs.<kode>"). Plassholdere: {dato} (dagens dato, dd.mm.åååå) og
+ * (sync-nøkler "hs.<kode>"). Plassholdere: {signatur}/{navn}/{legekontor}
+ * (Innstillinger → Avsender), {dato} (dagens dato, dd.mm.åååå) og
  * {kursor} (hvor markøren skal stå; skilletegnet slukes da). Backspace rett
  * etter en utvidelse gjenoppretter koden. Aldri aktiv i passordfelt.
  *
@@ -28,6 +29,7 @@
   /* ---------------- tabell over hotstrings ---------------- */
   let table = {};   // kode (små bokstaver) -> { text, instant }
   let hotkeys = {}; // normalisert tastekombinasjon -> tekst
+  let sender = { name: "", office: "" }; // Innstillinger → Avsender
 
   // Lagret verdi er enten ren tekst (gammelt format) eller et objekt.
   function normEntry(v) {
@@ -58,6 +60,8 @@
         }
         table = t;
         hotkeys = h;
+        const st = (all && all.settings) || {};
+        sender = { name: String(st.senderName || "").trim(), office: String(st.senderOffice || "").trim() };
       });
     } catch (e) {}
   }
@@ -66,7 +70,7 @@
   try {
     chrome.storage.onChanged.addListener((changes, area) => {
       if (area !== "sync") return;
-      if (Object.keys(changes).some((k) => k.indexOf("hs.") === 0)) loadTable();
+      if (changes.settings || Object.keys(changes).some((k) => k.indexOf("hs.") === 0)) loadTable();
     });
   } catch (e) {}
 
@@ -97,7 +101,11 @@
   // Returnerer { text, caretBack }: caretBack = antall tegn markøren skal
   // flyttes bakover etter innsetting ({kursor}-plassholder), -1 hvis ingen.
   function prepare(raw) {
-    let t = String(raw).replace(/\{dato\}/gi, todayNo());
+    const sig = sender.name ? "Hilsen " + sender.name + (sender.office ? "\n" + sender.office : "") : "";
+    let t = String(raw).replace(/\{dato\}/gi, todayNo())
+      .replace(/\{signatur\}/gi, sig)
+      .replace(/\{navn\}/gi, sender.name)
+      .replace(/\{legekontor\}/gi, sender.office);
     let caretBack = -1;
     const idx = t.toLowerCase().indexOf("{kursor}");
     if (idx !== -1) {

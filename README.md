@@ -87,17 +87,23 @@ inne i iframes treffes også.
 ## KI-generert svar på e-konsultasjon (Claude)
 
 Når en dialog med en pasient er åpen i PasientSky, kan utvidelsen hente
-pasientens melding, generere et forslag til svar i Magnus sin egen stil, skrive
+pasientens melding, generere et forslag til svar i en fast, personlig legestil
+(med ditt navn i hilsenen), skrive
 det rett inn i svarfeltet, og legge et helt kort journalnotat på
 utklippstavlen (klart til å limes inn i journalen).
 
 ### Oppsett (én gang)
 
-1. **API-nøkkel:** Åpne Innstillinger og lim inn en Anthropic API-nøkkel
+1. **Avsender:** Skriv inn navnet ditt (og eventuelt legekontoret) under
+   Innstillinger → **Avsender**. Det brukes i hilsenen nederst i meldingene
+   («Hilsen Kari Nordmann / Kystveien Legesenter»), og KI-en omtaler deg ved
+   fornavn. Uten navn lager utvidelsen ingen meldinger — den ber deg fylle
+   det ut først.
+2. **API-nøkkel:** Åpne Innstillinger og lim inn en Anthropic API-nøkkel
    (opprettes på `console.anthropic.com`). Velg modell — standard er
    Claude Opus 5.5. Nøkkelen synkroniseres med Chrome-profilen din
    (se seksjonen om synkronisering).
-2. **Ingen kobling nødvendig** (fra 1.11.0, se «Automatisk gjenkjenning av
+3. **Ingen kobling nødvendig** (fra 1.11.0, se «Automatisk gjenkjenning av
    meldingsfelt» under). Første gang du trykker «Generer svar» i en dialog,
    ber utvidelsen deg klikke én gang på pasientens melding; det huskes.
    Finner den ikke svarfeltet, kan dialogen kobles manuelt: popup →
@@ -221,6 +227,10 @@ Konfigurerbare i innstillingene, med visning (svar/utgående/begge) og type:
 **Mal** (emne/tekst/journalnotat ferdig skrevet, settes inn umiddelbart) eller
 **KI-stikkord** (fast stikkord sendes til Claude, merket ✨).
 
+Maler kan bruke `{signatur}` (hilsen med navn og legekontor fra
+**Avsender**), `{navn}` og `{legekontor}`. Standardmalene slutter med
+`{signatur}`, så de passer for alle som bruker utvidelsen.
+
 - **Undermeny:** knapper uten undermeny vises direkte på linjen i valgt
   rekkefølge. Knapper med samme undermeny-navn (f.eks. «Prøvesvar») samles i
   én nedtrekksknapp som åpnes ved hover eller klikk. Undermenyene og valgene
@@ -238,7 +248,8 @@ Konfigurerbare i innstillingene, med visning (svar/utgående/begge) og type:
 
 Skriv en kode (f.eks. `mvh`) i et tekstfelt og trykk mellomrom/enter/tab —
 koden byttes ut med teksten du har definert i innstillingene. Plassholdere:
-`{dato}` (dagens dato) og `{kursor}` (markørposisjon; skilletegnet slukes).
+`{dato}` (dagens dato), `{kursor}` (markørposisjon; skilletegnet slukes),
+og `{signatur}`, `{navn}` og `{legekontor}` fra **Avsender**.
 Backspace rett etter en utvidelse gjenoppretter koden. Aldri aktiv i
 passordfelt.
 
@@ -266,6 +277,18 @@ fastlegen.com). Nye domener krever en engangs-tillatelse per maskin — Chrome
 spør når du legger til domenet, og på andre maskiner vises en
 «Gi tilgang»-knapp i innstillingene.
 
+## Dele utvidelsen med kolleger
+
+Utvidelsen er ikke knyttet til én lege. Hver kollega:
+
+1. Laster inn utvidelsen (se Installasjon) i sin egen Chrome-profil.
+2. Fyller ut **Avsender** med sitt eget navn og legekontor.
+3. Legger inn en API-nøkkel og egne overskrifter.
+
+Ikke del en eksportert innstillingsfil uten videre: den inneholder
+API-nøkkelen din, og avsendernavnet ditt følger med og overskriver
+kollegaens ved import.
+
 ## Synkronisering mellom maskiner – feilsøking
 
 Synkroniseringen bruker `chrome.storage.sync`, som er adskilt **per
@@ -291,6 +314,13 @@ innstillingene kommer via sync.
 
 ## Innstillinger
 
+- **Avsender (navn og legekontor):** Brukes i hilsenen i KI-meldinger og i
+  `{signatur}`/`{navn}`/`{legekontor}` i maler og hotstrings. Siden viser hvordan
+  hilsenen blir. Ved oppgradering fra før 1.12.0 fylles feltene ut med
+  signaturen som tidligere lå fast i utvidelsen, og maler som endte med den,
+  får `{signatur}` i stedet. **Oppdater alle maskiner** til 1.12.0 — en eldre
+  versjon setter inn `{signatur}` som tekst og kan slette avsenderen hvis du
+  lagrer innstillingene der.
 - **Overskrifter (Felt 1–4):** Teksten deles på disse. Kolon, markdown (`**`, `#`)
   og store/små bokstaver ignoreres ved sammenligning. Tomme deler skrives ikke
   (eksisterende innhold i feltet overskrives ikke med tom tekst).

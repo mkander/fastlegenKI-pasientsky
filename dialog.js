@@ -119,7 +119,8 @@
   let quickButtons = [];                          // sync qb.* (sortert)
   let qbVersion = 0;
   let autoMsg = true;                             // settings.autoMsgFields
-  F.getSettings().then((s) => { autoMsg = s.autoMsgFields !== false; });
+  let settingsCache = {};                         // avsender m.m. (for maler)
+  F.getSettings().then((s) => { settingsCache = s; autoMsg = s.autoMsgFields !== false; });
 
   F.get(KIND_NAMES.map((n) => KINDS[n].learnKey).concat(KIND_NAMES.map((n) => KINDS[n].mapKey))).then((r) => {
     for (const n of KIND_NAMES) {
@@ -429,8 +430,15 @@
     if (!kindName || !KINDS[kindName]) return { ok: false, error: "Fant ikke meldingsfeltene." };
     if (generating) return { ok: false, error: "En generering pågår allerede." };
     try {
-      fillFields(kindName, b.emne, b.tekst || "");
-      return { ok: true, journal: b.notat || "", mal: true };
+      // {signatur}/{navn}/{legekontor} fra Innstillinger → Avsender
+      const emne = F.applySender(b.emne, settingsCache);
+      const tekst = F.applySender(b.tekst || "", settingsCache);
+      const notat = F.applySender(b.notat || "", settingsCache);
+      if (emne.missing || tekst.missing || notat.missing) {
+        throw new Error("Skriv inn navnet ditt under Innstillinger → Avsender først (malen bruker {signatur}).");
+      }
+      fillFields(kindName, emne.text, tekst.text);
+      return { ok: true, journal: notat.text, mal: true };
     } catch (e) {
       return { ok: false, error: e && e.message ? e.message : String(e) };
     }
@@ -1161,7 +1169,10 @@
       if (changes[k.mapKey]) maps[n] = changes[k.mapKey].newValue || {};
     }
     if (changes.dialogExtract) handleExtractChange(changes.dialogExtract.newValue);
-    if (changes.settings) autoMsg = !(changes.settings.newValue && changes.settings.newValue.autoMsgFields === false);
+    if (changes.settings) {
+      settingsCache = Object.assign({}, F.DEFAULTS, changes.settings.newValue || {});
+      autoMsg = settingsCache.autoMsgFields !== false;
+    }
     for (const k of Object.keys(changes)) {
       if (k.indexOf("qb.") === 0) { loadQuickButtons(); ui.rerender(); break; }
     }
