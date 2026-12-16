@@ -4,14 +4,15 @@
 (function () {
   "use strict";
   if (window.FLK) return; // unngå dobbel-injeksjon (PasientSky har mange frames)
-  console.log("[FLK] util.js v17 lastet i", location.href);
+  console.log("[FLK] util.js v18 lastet i", location.href);
 
   const DEFAULTS = {
     headings: ["OVERSKRIFT1", "OVERSKRIFT2", "OVERSKRIFT3", "OVERSKRIFT4"],
     includeHeading: false,
     sourceField: "#responseBox",
     copyButton: "#copyBtn",
-    autoFields: true // finn journalfeltene automatisk (manuell kobling er reserve)
+    autoFields: true,    // finn journalfeltene automatisk (manuell kobling er reserve)
+    autoMsgFields: true  // finn meldingsfeltene automatisk (manuell kobling går foran)
   };
 
   /* ---------- storage (promise-wrappere) ----------
@@ -735,13 +736,31 @@
   function frameKey() {
     return location.origin + location.pathname;
   }
+  // «Form» på en frame-adresse: segmenter med ID-er (tall, uuid/hex) byttes
+  // ut med *, så /dialog/12345 og /dialog/67890 regnes som samme vindu.
+  function frameShape(key) {
+    try {
+      const u = new URL(key);
+      const segs = u.pathname.split("/").map((seg) =>
+        (/\d{3,}/.test(seg) || /^[0-9a-f-]{8,}$/i.test(seg) ? "*" : seg));
+      return u.origin + segs.join("/");
+    } catch (e) { return String(key || ""); }
+  }
+  // Hører en lagret kobling til denne framen? Samme adresse, eller samme
+  // vindustype med ny ID (PasientSky-vinduer kan få ny adresse hver gang).
+  function sameFrame(key) {
+    if (!key) return false;
+    const mine = frameKey();
+    return key === mine || frameShape(key) === frameShape(mine);
+  }
 
   window.FLK = {
     DEFAULTS, get, set, remove, getPrefixed, onChanged,
     getSettings, getFieldMap, getTransfer,
     splitByHeadings, normHeading,
     isEditable, editableFrom, cssPath, captureAttrs, findElement,
-    normName, findJournalFields, assignJournalFields,
+    normName, findJournalFields, assignJournalFields, sameFrame,
+    visibleEditors: editorRoots, isVisible, isOwnUi,
     setNativeValue, fillField, fillContentEditable, toast, frameKey
   };
 })();

@@ -103,9 +103,14 @@
   <p class="hint">Standard: <code>#copyBtn</code>. «Overfør tekst» trykker denne knappen og bruker teksten den kopierer (hele notatet). Finnes den ikke, leses kildefeltet over.</p>
 
   <h2>Koblinger i PasientSky</h2>
-  <p class="hint">Journalfeltene finnes automatisk (se over); «Koble journalfelt manuelt» i popupen er reserve. Dialog, ny melding og eKontakt (Helsenorge) kobles via utvidelsens popup. Status:</p>
+  <p class="hint">Journalfeltene finnes automatisk (se over), og meldingsfeltene likeså (under). Koblingene i popupen er reserve. Status:</p>
   <div id="mapStatus" class="map">Laster…</div>
   <button id="resetMap" class="secondary" type="button">Nullstill feltkobling</button>
+  <div class="row">
+    <input type="checkbox" id="autoMsgFields" />
+    <label for="autoMsgFields" style="margin:0;">Finn meldingsfeltene automatisk (anbefalt)</label>
+  </div>
+  <p class="hint">KI-linjen vises uten kobling når et vindu har et felt merket «Emne» og et tekstfelt (ny melding, eKontakt), er en reseptfornyelse («Forespørsel om reseptfornyelse» + «Beskjed»), eller har et svarfelt merket «Svar»/«Beskjed». I svarvinduer ber «Generer svar» deg første gang klikke på pasientens melding; det huskes. Manuelle koblinger går foran, og alle koblinger virker også når PasientSky-vinduet får ny adresse.</p>
   <div id="dialogStatus" class="map" style="margin-top:10px;">Laster…</div>
   <button id="resetDialog" class="secondary" type="button">Nullstill dialogkobling</button>
   <button id="resetOutgoing" class="secondary" type="button">Nullstill ny melding-kobling</button>

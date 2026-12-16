@@ -97,10 +97,12 @@ utklippstavlen (klart til å limes inn i journalen).
    (opprettes på `console.anthropic.com`). Velg modell — standard er
    Claude Opus 5.5. Nøkkelen synkroniseres med Chrome-profilen din
    (se seksjonen om synkronisering).
-2. **Koble dialogen:** Åpne en e-konsultasjon i PasientSky, trykk på
-   utvidelsesikonet og velg **«Koble dialog for KI-svar»**. Klikk først på
-   pasientens melding, deretter i svarfeltet. Koblingen lagres (robust
-   selektor + frame, som for journalfeltene) og gjenbrukes i alle dialoger.
+2. **Ingen kobling nødvendig** (fra 1.11.0, se «Automatisk gjenkjenning av
+   meldingsfelt» under). Første gang du trykker «Generer svar» i en dialog,
+   ber utvidelsen deg klikke én gang på pasientens melding; det huskes.
+   Finner den ikke svarfeltet, kan dialogen kobles manuelt: popup →
+   **«Koble dialog for KI-svar»**, klikk på pasientens melding og deretter i
+   svarfeltet.
 
 ### Daglig bruk
 
@@ -119,8 +121,9 @@ ligger innebygd i `background.js`.
 
 ### Utgående meldinger (ny melding med emnefelt)
 
-1. Koble én gang: popup → **«Koble ny melding for KI»**, klikk i emnefeltet og
-   deretter i tekstfeltet.
+1. Finnes automatisk når emnefeltet er merket «Emne» (eller «Tittel»). Ellers:
+   koble én gang via popup → **«Koble ny melding for KI»**, klikk i emnefeltet
+   og deretter i tekstfeltet.
 2. I «ny melding»-visningen viser KI-linjen i tillegg **hurtigknapper** og en
    **«🧪 Prøvesvar»**-knapp. Generering fyller både emne og tekst, og
    journalnotatet legges på utklippstavlen.
@@ -130,8 +133,11 @@ ligger innebygd i `background.js`.
 
 ### eKontakt via Helsenorge
 
-Meldinger kan også sendes som eKontakt via Helsenorge. Den har egne felt, og
-kobles derfor for seg (popupen):
+Meldinger kan også sendes som eKontakt via Helsenorge. Ny melding («Emne» +
+tekstfelt) og reseptfornyelse («Forespørsel om reseptfornyelse» +
+legemiddelliste + «Beskjed») finnes automatisk; svar likeså når svarfeltet er
+merket «Svar»/«Beskjed» (pasientmeldingen kobles da med ett klikk ved første
+«Generer svar»). Manuell kobling via popupen er reserve:
 
 1. **Ny melding:** åpne en eKontakt, popup → **«Koble eKontakt – ny melding
    (Helsenorge)»**, klikk i emnefeltet og deretter i tekstfeltet.
@@ -173,6 +179,31 @@ fanger derfor klikk på KI-linjen før PasientSky ser dem, og kjører knappens
 handling direkte. Knappene tar ikke fokus (markøren blir stående i
 tekstfeltet), og når du klikker i stikkord- eller prøvesvarfeltet, stoppes
 PasientSky sin «vinduet mistet fokus»-beskjed.
+
+### Automatisk gjenkjenning av meldingsfelt (fra 1.11.0)
+
+Når ingen manuell kobling passer, ser KI-linjen selv etter:
+
+| Visning | Kjennetegn | Fylles |
+|---------|-----------|--------|
+| Ny melding / eKontakt | felt merket «Emne»/«Tittel» fulgt av et tekstfelt | emne + tekst |
+| Reseptfornyelse | «Forespørsel om reseptfornyelse», listen under, «Beskjed»-felt | Beskjed (KI-en får bare listen) |
+| Svar (dialog, Helsenorge) | tekstfelt merket «Svar»/«Beskjed» (etikett eller plassholder, f.eks. «Skriv svar…») | svarfeltet |
+
+«Merket» betyr etikett, plassholder, aria-label eller kort tekst rett foran
+feltet. Journalfeltene regnes aldri som meldingsfelt.
+
+I svarvisninger må KI-en vite hvilken tekst som er pasientens melding. Er den
+ikke koblet, gir «Generer svar» beskjed om å klikke på meldingen (ingenting
+sendes før det). Klikket huskes og gjelder alle dialoger av samme type.
+Klikk i skrivefelt telles ikke, og etter ett minutt gir utvidelsen opp.
+
+**Koblinger tåler ny vindusadresse:** PasientSky-vinduer er iframer som kan få
+ny adresse (f.eks. med dialog-ID) hver gang. Koblinger, både manuelle og
+ettklikks, gjelder nå for alle vinduer av samme type (ID-er i adressen
+ignoreres), også for journalfeltene.
+
+Kan slås av i innstillingene («Finn meldingsfeltene automatisk»).
 
 ### Hurtigknapper
 
@@ -272,7 +303,7 @@ innstillingene kommer via sync.
 | `copyhook.js` | FastlegeKI (sidens egen kontekst): fanger teksten «Kopier» legger på utklippstavlen |
 | `destination.js` | PasientSky: automatisk feltgjenkjenning, lær-felt-modus (reserve) + innliming (alle frames), samlet bekreftelse i toppvinduet |
 | `icons.js` | Automatisk ikon og norsk alfabetisk sortering for hurtigknapper (linjen og innstillingene) |
-| `dialog.js` | PasientSky: KI-linje for svar og utgående melding (PasientSky og eKontakt/Helsenorge), hurtigknapper, prøvesvar-panel; linjen tegnes i hovedvinduet for felt i iframe-vinduer |
+| `dialog.js` | PasientSky: KI-linje for svar og utgående melding (PasientSky og eKontakt/Helsenorge), automatisk gjenkjenning av meldingsfelt, ettklikks-kobling av pasientmelding, hurtigknapper, prøvesvar-panel; linjen tegnes i hovedvinduet for felt i iframe-vinduer |
 | `early.js` | PasientSky (toppvindu, lastes først): hindrer at eKontakt-vinduet lukkes når du klikker i KI-linjen |
 | `ekontakt.js` | PasientSky: Alt+E åpner ny eKontakt via PasientSkys handlingskanal og trykker «Bruk aktiv pasient» |
 | `hotstrings.js` | Tekstutvidelse, registreres dynamisk på domenene i domenelisten |

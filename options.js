@@ -8,7 +8,8 @@
     includeHeading: false,
     sourceField: "#responseBox",
     copyButton: "#copyBtn",
-    autoFields: true
+    autoFields: true,
+    autoMsgFields: true
   };
   const DEFAULT_MODEL = "claude-opus-5-5";
   const $ = (id) => document.getElementById(id);
@@ -474,7 +475,10 @@
       const hint = e.attrs && (e.attrs.text || e.attrs.ariaLabel || e.attrs.placeholder || e.attrs.labelText || e.attrs.name);
       return label + ": " + (hint ? hint + "  " : "") + "[" + e.selector + "]";
     };
+    const { settings } = await sGet("settings");
+    const autoMsg = !(settings && settings.autoMsgFields === false);
     $("dialogStatus").textContent =
+      (autoMsg ? "Meldingsfelt: finnes automatisk. Manuelle koblinger under går foran.\n\n" : "") +
       line("Dialog – pasientmelding", dm.message) + "\n" +
       line("Dialog – svarfelt", dm.reply) + "\n" +
       line("Ny melding – emnefelt", om.subject) + "\n" +
@@ -498,6 +502,7 @@
     $("h4").value = s.headings[3] || "";
     $("includeHeading").checked = !!s.includeHeading;
     $("autoFields").checked = s.autoFields !== false;
+    $("autoMsgFields").checked = s.autoMsgFields !== false;
     $("sourceField").value = s.sourceField || "#responseBox";
     $("copyButton").value = s.copyButton || "#copyBtn";
     const a = ai || {};
@@ -515,6 +520,7 @@
       headings: [$("h1").value, $("h2").value, $("h3").value, $("h4").value].map((x) => x.trim()),
       includeHeading: $("includeHeading").checked,
       autoFields: $("autoFields").checked,
+      autoMsgFields: $("autoMsgFields").checked,
       sourceField: $("sourceField").value.trim() || "#responseBox",
       copyButton: $("copyButton").value.trim() || "#copyBtn"
     };
@@ -644,7 +650,7 @@
     if (area === "local" && c.lastFill) renderMap();
     if (area !== "sync") return;
     if (c.fieldMap || c.settings) renderMap();
-    if (c.dialogMap || c.outgoingMap || c.hnOutMap || c.hnReplyMap || c.hnRxMap) renderDialog();
+    if (c.dialogMap || c.outgoingMap || c.hnOutMap || c.hnReplyMap || c.hnRxMap || c.settings) renderDialog();
     if (c.hsDomains) renderDomains();
   });
 

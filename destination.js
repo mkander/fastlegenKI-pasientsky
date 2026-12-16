@@ -102,7 +102,7 @@
     parts.forEach((part, i) => {
       if (!part || !part.trim()) return; // ikke overskriv med tom tekst
       const entry = map[i];
-      if (entry && entry.selector && entry.key === myKey) {
+      if (entry && entry.selector && F.sameFrame(entry.key)) {
         const el = F.findElement(entry);
         if (el && !used.has(el)) { // unngå dobbel-fylling
           used.add(el);
@@ -126,7 +126,7 @@
         if (entry && entry.selector) {
           // Manuelt koblet til et felt i en annen frame: fyll her bare hvis
           // samme etikett finnes her (framen kan ha fått ny adresse).
-          if (entry.key !== myKey) {
+          if (!F.sameFrame(entry.key)) {
             if (manual) specs[i] = { names: [manual], positional: false };
           } else {
             specs[i] = { names: [manual, head].filter(Boolean), positional: false };
