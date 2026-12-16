@@ -9,7 +9,9 @@
     sourceField: "#responseBox",
     copyButton: "#copyBtn",
     autoFields: true,
-    autoMsgFields: true
+    autoMsgFields: true,
+    senderName: "",
+    senderOffice: ""
   };
   const DEFAULT_MODEL = "claude-opus-5-5";
   const $ = (id) => document.getElementById(id);
@@ -139,7 +141,7 @@
       emne.parentElement.style.display = isMal && view.value !== "svar" ? "" : "none";
       notat.parentElement.style.display = isMal ? "" : "none";
       tekst.placeholder = isMal
-        ? "Hele meldingsteksten, inkl. Hei! og signatur"
+        ? "Hele meldingsteksten, inkl. Hei! og {signatur} (byttes med hilsenen fra Avsender)"
         : "Stikkord til KI-en, feks «alle prøver normale, kort»";
     }
     type.addEventListener("change", refreshVisibility);
@@ -491,6 +493,20 @@
       line("Reseptfornyelse – Beskjed-felt", rx.reply);
   }
 
+  /* ==================== avsender ==================== */
+
+  function renderSig() {
+    const name = $("senderName").value.trim();
+    const office = $("senderOffice").value.trim();
+    const el = $("sigPreview");
+    el.textContent = name
+      ? "Hilsen " + name + (office ? "\n" + office : "")
+      : "(Skriv inn navnet ditt – KI-en lager ikke meldinger uten avsender.)";
+    el.style.color = name ? "" : "#b3261e";
+  }
+  $("senderName").addEventListener("input", renderSig);
+  $("senderOffice").addEventListener("input", renderSig);
+
   /* ==================== last inn / lagre ==================== */
 
   async function load() {
@@ -503,6 +519,9 @@
     $("includeHeading").checked = !!s.includeHeading;
     $("autoFields").checked = s.autoFields !== false;
     $("autoMsgFields").checked = s.autoMsgFields !== false;
+    $("senderName").value = s.senderName || "";
+    $("senderOffice").value = s.senderOffice || "";
+    renderSig();
     $("sourceField").value = s.sourceField || "#responseBox";
     $("copyButton").value = s.copyButton || "#copyBtn";
     const a = ai || {};
@@ -521,6 +540,8 @@
       includeHeading: $("includeHeading").checked,
       autoFields: $("autoFields").checked,
       autoMsgFields: $("autoMsgFields").checked,
+      senderName: $("senderName").value.trim(),
+      senderOffice: $("senderOffice").value.trim(),
       sourceField: $("sourceField").value.trim() || "#responseBox",
       copyButton: $("copyButton").value.trim() || "#copyBtn"
     };

@@ -41,6 +41,15 @@
   <h1>FastlegeKI → PasientSky</h1>
   <p class="hint">Alle innstillinger (inkludert API-nøkkel, hotstrings og hurtigknapper) synkroniseres automatisk mellom maskiner via Chrome-profilen din.</p>
 
+  <h2>Avsender</h2>
+  <p class="hint">Brukes i hilsenen nederst i meldinger KI-en lager, og i maler og hotstrings via <code>{signatur}</code>, <code>{navn}</code> og <code>{legekontor}</code>. Navnet må fylles ut før KI-en kan lage meldinger.</p>
+  <label for="senderName">Navn (avsender)</label>
+  <input type="text" id="senderName" placeholder="feks Kari Nordmann" autocomplete="off" />
+  <label for="senderOffice">Legekontor</label>
+  <input type="text" id="senderOffice" placeholder="feks Kystveien Legesenter" autocomplete="off" />
+  <p class="hint">Hilsenen blir:</p>
+  <div id="sigPreview" class="map"></div>
+
   <h2>KI-generert svar (Claude)</h2>
   <p class="hint">Brukes av «Generer svar»-knappen i PasientSky-dialoger. Opprett nøkkel på <code>console.anthropic.com</code>.</p>
   <label for="apiKey">Anthropic API-nøkkel</label>
@@ -60,7 +69,7 @@
   <button id="qbAdd" class="secondary" type="button">+ Legg til knapp</button>
 
   <h2>Hotstrings (tekstutvidelse)</h2>
-  <p class="hint">Skriv koden i et tekstfelt og trykk mellomrom/enter/tab, så byttes den ut med teksten. Velg <b>Umiddelbart</b> for at koden skal byttes ut straks siste tegn er skrevet (tips: start slike koder med f.eks. <code>,</code> eller <code>#</code>, så de ikke utløses midt i vanlige ord). Plassholdere: <code>{dato}</code> (dagens dato) og <code>{kursor}</code> (markørposisjon; skilletegnet slukes). Backspace rett etter en utvidelse gjenoppretter koden. Fungerer aldri i passordfelt.</p>
+  <p class="hint">Skriv koden i et tekstfelt og trykk mellomrom/enter/tab, så byttes den ut med teksten. Velg <b>Umiddelbart</b> for at koden skal byttes ut straks siste tegn er skrevet (tips: start slike koder med f.eks. <code>,</code> eller <code>#</code>, så de ikke utløses midt i vanlige ord). Plassholdere: <code>{signatur}</code>, <code>{navn}</code>, <code>{legekontor}</code> (fra Avsender), <code>{dato}</code> (dagens dato) og <code>{kursor}</code> (markørposisjon; skilletegnet slukes). Backspace rett etter en utvidelse gjenoppretter koden. Fungerer aldri i passordfelt.</p>
   <p class="hint"><b>Hurtigtast:</b> klikk i feltet og trykk tasten, f.eks. <code>Numpad1</code>, <code>F8</code> eller <code>Ctrl+Shift+M</code> (Delete/Backspace fjerner, Esc avbryter). Teksten settes da inn ved markøren når du står i et tekstfelt; ellers virker tasten som vanlig. Numpad skilles fra tallraden og virker også med NumLock av. Vanlige bokstaver/tall krever Ctrl eller Alt. Chrome-snarveier som Ctrl+T/Ctrl+W/Ctrl+N kan ikke overstyres. Hurtigtasten virker i tillegg til koden.</p>
   <div id="hsList"></div>
   <button id="hsAdd" class="secondary" type="button">+ Legg til hotstring</button>
