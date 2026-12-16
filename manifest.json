@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "FastlegeKI → PasientSky",
-  "version": "1.13.0",
+  "version": "1.13.1",
   "description": "Overfører notater fra FastlegeKI til PasientSky, lager KI-forslag til pasientmeldinger med Claude og utvider hotstrings.",
   "homepage_url": "https://helsekode.no/fastlegeki-pasientsky/",
   "icons": {
@@ -16,12 +16,13 @@
     "scripting"
   ],
   "host_permissions": [
-    "*://*.fastlegen.com/*",
-    "*://*.pasientsky.no/*",
+    "https://*.fastlegen.com/*",
+    "https://*.pasientsky.no/*",
     "https://api.anthropic.com/*"
   ],
   "optional_host_permissions": [
-    "*://*/*"
+    "https://*.google.com/*",
+    "https://*.intercom.com/*"
   ],
   "background": {
     "service_worker": "background.js"
@@ -38,7 +39,7 @@
   "content_scripts": [
     {
       "matches": [
-        "*://*.fastlegen.com/*"
+        "https://*.fastlegen.com/*"
       ],
       "js": [
         "copyhook.js"
@@ -48,7 +49,7 @@
     },
     {
       "matches": [
-        "*://*.pasientsky.no/*"
+        "https://*.pasientsky.no/*"
       ],
       "js": [
         "early.js"
@@ -57,7 +58,7 @@
     },
     {
       "matches": [
-        "*://*.fastlegen.com/*"
+        "https://*.fastlegen.com/*"
       ],
       "js": [
         "util.js",
@@ -70,7 +71,7 @@
     },
     {
       "matches": [
-        "*://*.pasientsky.no/*"
+        "https://*.pasientsky.no/*"
       ],
       "js": [
         "util.js",

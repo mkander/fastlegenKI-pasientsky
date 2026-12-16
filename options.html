@@ -87,10 +87,11 @@
   <button id="hsAdd" class="secondary" type="button">+ Legg til hotstring</button>
 
   <h3>Aktive domener</h3>
-  <p class="hint">Hotstrings er aktive på disse domenene. Nye domener krever en engangs-tillatelse <i>per maskin</i> — mangler den på denne maskinen, vises en «Gi tilgang»-knapp.</p>
+  <p class="hint">Hotstrings er aktive på disse domenene. Du kan velge blant: <span id="domAllowedText"></span>. Andre domener enn PasientSky og FastlegeKI krever en engangs-tillatelse <i>per maskin</i> — mangler den på denne maskinen, vises en «Gi tilgang»-knapp.</p>
   <div id="domList"></div>
   <div class="dom-row">
-    <input type="text" id="domNew" placeholder="feks helsenorge.no" />
+    <input type="text" id="domNew" list="domAllowed" placeholder="velg eller skriv domene" autocomplete="off" />
+    <datalist id="domAllowed"></datalist>
     <button id="domAdd" class="secondary small" type="button">Legg til</button>
   </div>
 

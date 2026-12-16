@@ -539,7 +539,7 @@ function cleanDomain(d) {
 }
 
 function patternsFor(domain) {
-  return ["*://" + domain + "/*", "*://*." + domain + "/*"];
+  return ["https://" + domain + "/*", "https://*." + domain + "/*"];
 }
 
 function hasOriginPermission(patterns) {
