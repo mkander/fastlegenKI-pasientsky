@@ -135,9 +135,18 @@
     const { fieldMap } = await get("fieldMap");
     return Array.isArray(fieldMap) ? fieldMap : [];
   }
+  // Overført journaltekst er helseopplysninger: den ligger bare i nettleserens
+  // lokale lagring, og bare en kort stund. Eldre tekst slettes ved neste
+  // oppslag (og ved oppstart av Chrome, se background.js).
+  const TRANSFER_TTL_MS = 60 * 60 * 1000;
   async function getTransfer() {
     const { transfer } = await get("transfer");
-    return transfer || null;
+    if (!transfer) return null;
+    if (!transfer.ts || Date.now() - transfer.ts > TRANSFER_TTL_MS) {
+      await remove("transfer");
+      return null;
+    }
+    return transfer;
   }
 
   /* ---------- tekstdeling på overskrifter ---------- */
@@ -779,7 +788,7 @@
 
   window.FLK = {
     DEFAULTS, get, set, remove, getPrefixed, onChanged,
-    getSettings, getFieldMap, getTransfer,
+    getSettings, getFieldMap, getTransfer, TRANSFER_TTL_MS,
     splitByHeadings, normHeading,
     isEditable, editableFrom, cssPath, captureAttrs, findElement,
     normName, findJournalFields, assignJournalFields, sameFrame,

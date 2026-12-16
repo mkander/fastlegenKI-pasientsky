@@ -34,6 +34,10 @@
     .hs-opts select, .hs-opts input { font-size: 12.5px; padding: 6px 8px; }
     .hs-hotkey { font-family: ui-monospace, monospace; cursor: pointer; }
     .hs-hotkey:focus { outline: 2px solid #0052e6; outline-offset: 0; background: #eef3ff; }
+    .privacy { border: 1px solid #cfd6e4; border-left: 4px solid #0052e6; border-radius: 8px; padding: 10px 12px; margin-top: 12px; background: #f7f9fd; font-size: 13px; }
+    .privacy p { margin: 0 0 8px; }
+    .privacy .row { margin-top: 4px; }
+    .about { margin-top: 28px; color: #5a6472; font-size: 12px; }
     .sticky-save { position: sticky; bottom: 0; background: #fff; padding: 10px 0 16px; border-top: 1px solid #e2e6ee; margin-top: 26px; }
   </style>
 </head>
@@ -61,6 +65,14 @@
     <option value="claude-sonnet-5">Claude Sonnet 5 (billigere)</option>
     <option value="claude-haiku-4-5">Claude Haiku 4.5 (enklest)</option>
   </select>
+  <div class="privacy" id="aiPrivacy">
+    <p><b>Dette sendes til Anthropic (Claude):</b> Når du trykker «Generer svar» eller en ✨-knapp, sendes pasientens melding (eller materialet du har limt inn), stikkordene dine og navnet ditt fra Avsender direkte fra nettleseren til Anthropic, med API-nøkkelen over. Ingenting sendes før du trykker. Helsekode, som lager utvidelsen, mottar ingen data.</p>
+    <p>Legekontoret er behandlingsansvarlig for pasientopplysningene og må ha databehandleravtale med Anthropic. <a href="https://helsekode.no/fastlegeki-pasientsky/personvern/" target="_blank" rel="noopener">Les personvernerklæringen</a>.</p>
+    <div class="row">
+      <input type="checkbox" id="aiConsent" />
+      <label for="aiConsent" style="margin:0;">Jeg har lest dette og vil bruke KI-funksjonen</label>
+    </div>
+  </div>
 
   <h2>Hurtigknapper</h2>
   <p class="hint">Vises ved svar-/tekstfeltet i PasientSky. <b>Mal</b> settes inn umiddelbart (emne/tekst/journalnotat slik du har skrevet dem). <b>KI-stikkord</b> sendes til Claude og genereres med variasjon. Knapper uten <b>undermeny</b> vises direkte på linjen i rekkefølgen under; knapper med samme undermeny samles i én nedtrekksknapp (åpnes ved hover eller klikk), sortert alfabetisk. Ikonet velges automatisk ut fra etiketten og teksten – skriv inn et eget ikon (f.eks. ⭐) for å overstyre. Journalnotatet legges på utklippstavlen. Visningene gjelder både PasientSky og eKontakt (Helsenorge): «Svar» brukes ved svar, «Utgående» ved ny melding.</p>
@@ -130,6 +142,8 @@
   <button id="exportBtn" class="secondary" type="button">Eksporter innstillinger (JSON)</button>
   <button id="importBtn" class="secondary" type="button">Importer…</button>
   <input type="file" id="importFile" hidden accept="application/json,.json" />
+
+  <p class="about">Versjon <span id="version"></span> · Laget av <a href="https://helsekode.no/fastlegeki-pasientsky/" target="_blank" rel="noopener">Helsekode</a> · <a href="https://helsekode.no/fastlegeki-pasientsky/personvern/" target="_blank" rel="noopener">Personvern</a></p>
 
   <div class="sticky-save">
     <button id="save" type="button">Lagre innstillinger</button>

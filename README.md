@@ -103,7 +103,10 @@ utklippstavlen (klart til å limes inn i journalen).
    (opprettes på `console.anthropic.com`). Velg modell — standard er
    Claude Opus 5.5. Nøkkelen synkroniseres med Chrome-profilen din
    (se seksjonen om synkronisering).
-3. **Ingen kobling nødvendig** (fra 1.11.0, se «Automatisk gjenkjenning av
+3. **Bekreft personvernopplysningen:** kryss av for «Jeg har lest dette og
+   vil bruke KI-funksjonen» under KI-generert svar. Boksen forklarer hva som
+   sendes til Anthropic. Uten avkrysning sendes ingenting.
+4. **Ingen kobling nødvendig** (fra 1.11.0, se «Automatisk gjenkjenning av
    meldingsfelt» under). Første gang du trykker «Generer svar» i en dialog,
    ber utvidelsen deg klikke én gang på pasientens melding; det huskes.
    Finner den ikke svarfeltet, kan dialogen kobles manuelt: popup →
@@ -277,13 +280,36 @@ fastlegen.com). Nye domener krever en engangs-tillatelse per maskin — Chrome
 spør når du legger til domenet, og på andre maskiner vises en
 «Gi tilgang»-knapp i innstillingene.
 
+## Personvern
+
+Utvidelsen har ingen egen server og ingen sporing. Helsekode, som lager den,
+mottar ingen data. Personvernerklæringen ligger på
+<https://helsekode.no/fastlegeki-pasientsky/personvern/>.
+
+- **Til Anthropic** sendes bare det som trengs for et KI-forslag, og bare når
+  du trykker: pasientens melding (eller innlimt materiale), stikkordene og
+  avsendernavnet. Det sendes direkte fra nettleseren med din egen API-nøkkel.
+- **Overført journaltekst** fra FastlegeKI ligger bare i nettleserens lokale
+  lagring. Den slettes etter én time og når Chrome startes på nytt.
+- **Hentet pasientmelding** slettes fra lagringen straks svaret er laget.
+- **Innstillinger** (inkludert API-nøkkel og maler) synkroniseres med
+  Chrome-profilen din via Google, slik Chrome gjør med andre utvidelser.
+
+Legekontoret er behandlingsansvarlig for pasientopplysningene og må ha
+databehandleravtale med Anthropic.
+
 ## Dele utvidelsen med kolleger
+
+Utvidelsen deles privat via Chrome Web Store: bare Google-kontoene du legger
+inn, kan installere den, og de får nye versjoner automatisk. Slik publiserer
+du, med alle tekster og bilder butikken ber om: se [`store/README.md`](store/README.md).
 
 Utvidelsen er ikke knyttet til én lege. Hver kollega:
 
-1. Laster inn utvidelsen (se Installasjon) i sin egen Chrome-profil.
+1. Installerer utvidelsen fra lenken i butikken, i sin egen Chrome-profil.
 2. Fyller ut **Avsender** med sitt eget navn og legekontor.
-3. Legger inn en API-nøkkel og egne overskrifter.
+3. Legger inn en API-nøkkel, krysser av for personvernopplysningen og
+   setter egne overskrifter.
 
 Ikke del en eksportert innstillingsfil uten videre: den inneholder
 API-nøkkelen din, og avsendernavnet ditt følger med og overskriver
@@ -351,6 +377,9 @@ innstillingene kommer via sync.
 | `options.html` / `options.js` | Innstillinger |
 | `popup.html` / `popup.js` | Hurtigknapper fra verktøylinjen |
 | `ui.css` | Stiler for knapp, panel og toast |
+| `icons/` | Utvidelsens ikon (`icon.svg` er kilden til PNG-ene) |
+| `pakk.py` | Lager zip til Chrome Web Store (uten `key`), og sjekker butikkens krav |
+| `store/` | Publiseringsguide, butikktekster, skjermbilder og promobilde |
 
 ## Tilpasning av domener
 

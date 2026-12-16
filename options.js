@@ -509,6 +509,8 @@
 
   /* ==================== last inn / lagre ==================== */
 
+  try { $("version").textContent = chrome.runtime.getManifest().version; } catch (e) {}
+
   async function load() {
     const { settings, ai } = await sGet(["settings", "ai"]);
     const s = Object.assign({}, DEFAULTS, settings || {});
@@ -527,6 +529,7 @@
     const a = ai || {};
     $("apiKey").value = a.apiKey || "";
     $("aiModel").value = a.model || DEFAULT_MODEL;
+    $("aiConsent").checked = a.consent === true;
     renderQb();
     renderHs();
     renderDomains();
@@ -547,7 +550,8 @@
     };
     const ai = {
       apiKey: $("apiKey").value.trim(),
-      model: $("aiModel").value || DEFAULT_MODEL
+      model: $("aiModel").value || DEFAULT_MODEL,
+      consent: $("aiConsent").checked // bekreftet opplysningen om hva som sendes til Anthropic
     };
 
     const qb = collectQb();
