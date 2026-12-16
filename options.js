@@ -361,7 +361,28 @@
       .replace(/\/.*$/, "")
       .replace(/^\*\.?/, "");
   }
-  function patternsFor(d) { return ["*://" + d + "/*", "*://*." + d + "/*"]; }
+  function patternsFor(d) { return ["https://" + d + "/*", "https://*." + d + "/*"]; }
+
+  // Domener hotstrings kan brukes på: de faste (PasientSky, FastlegeKI) og de
+  // valgfrie i manifestet. Utvidelsen ber ikke om tilgang til alle nettsteder,
+  // så et nytt domene krever en ny versjon (legg det i optional_host_permissions).
+  function domainOf(pattern) {
+    const m = /^[a-z*]+:\/\/(?:\*\.)?([^/*]+)\//.exec(pattern);
+    return m ? m[1] : "";
+  }
+  const ALLOWED_DOMAINS = (() => {
+    const man = chrome.runtime.getManifest();
+    const pats = [].concat(man.host_permissions || [], man.optional_host_permissions || []);
+    const out = [];
+    for (const p of pats) {
+      const d = domainOf(p);
+      if (d && d !== "api.anthropic.com" && out.indexOf(d) === -1) out.push(d);
+    }
+    return out;
+  })();
+  function isAllowedDomain(d) {
+    return ALLOWED_DOMAINS.some((a) => d === a || d.endsWith("." + a));
+  }
   function hasPerm(pats) {
     return new Promise((r) => {
       try { chrome.permissions.contains({ origins: pats }, (ok) => { void chrome.runtime.lastError; r(!!ok); }); }
@@ -372,6 +393,13 @@
     try { chrome.runtime.sendMessage({ action: "flkRefreshHotstrings" }, () => void chrome.runtime.lastError); } catch (e) {}
   }
 
+  // Forslag i domenefeltet og oversikt over hva som er tillatt
+  try {
+    const dl = $("domAllowed");
+    for (const d of ALLOWED_DOMAINS) { const o = document.createElement("option"); o.value = d; dl.appendChild(o); }
+    $("domAllowedText").textContent = ALLOWED_DOMAINS.join(", ");
+  } catch (e) {}
+
   async function renderDomains() {
     const { hsDomains } = await sGet("hsDomains");
     const domains = Array.isArray(hsDomains) ? hsDomains : [];
@@ -381,7 +409,9 @@
       const row = el("div", "dom-row");
       row.appendChild(el("span", "dom-name", d));
       const ok = await hasPerm(patternsFor(d));
-      if (!ok) {
+      if (!isAllowedDomain(d)) {
+        row.appendChild(el("span", "dom-warn", "ikke tillatt i denne versjonen av utvidelsen"));
+      } else if (!ok) {
         row.appendChild(el("span", "dom-warn", "mangler tillatelse på denne maskinen"));
         const grant = el("button", "secondary small", "Gi tilgang");
         grant.type = "button";
@@ -410,7 +440,12 @@
 
   $("domAdd").addEventListener("click", () => {
     const d = cleanDomain($("domNew").value);
-    if (!d || d.indexOf(".") === -1) { alert("Skriv et gyldig domene, feks helsenorge.no"); return; }
+    if (!d || d.indexOf(".") === -1) { alert("Skriv et gyldig domene, feks " + (ALLOWED_DOMAINS[0] || "pasientsky.no")); return; }
+    if (!isAllowedDomain(d)) {
+      alert("Hotstrings kan bare brukes på disse nettstedene: " + ALLOWED_DOMAINS.join(", ") +
+        ". Et nytt nettsted må legges inn i en ny versjon av utvidelsen.");
+      return;
+    }
     // permissions.request må skje i selve klikk-handleren (user gesture)
     chrome.permissions.request({ origins: patternsFor(d) }, async (granted) => {
       void chrome.runtime.lastError;

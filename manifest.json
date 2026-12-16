@@ -16,8 +16,8 @@
     "scripting"
   ],
   "host_permissions": [
-    "*://*.fastlegen.com/*",
-    "*://*.pasientsky.no/*",
+    "https://*.fastlegen.com/*",
+    "https://*.pasientsky.no/*",
     "https://api.anthropic.com/*"
   ],
   "optional_host_permissions": [
@@ -38,7 +38,7 @@
   "content_scripts": [
     {
       "matches": [
-        "*://*.fastlegen.com/*"
+        "https://*.fastlegen.com/*"
       ],
       "js": [
         "copyhook.js"
@@ -48,7 +48,7 @@
     },
     {
       "matches": [
-        "*://*.pasientsky.no/*"
+        "https://*.pasientsky.no/*"
       ],
       "js": [
         "early.js"
@@ -57,7 +57,7 @@
     },
     {
       "matches": [
-        "*://*.fastlegen.com/*"
+        "https://*.fastlegen.com/*"
       ],
       "js": [
         "util.js",
@@ -70,7 +70,7 @@
     },
     {
       "matches": [
-        "*://*.pasientsky.no/*"
+        "https://*.pasientsky.no/*"
       ],
       "js": [
         "util.js",
