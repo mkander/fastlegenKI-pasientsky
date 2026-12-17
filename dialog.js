@@ -166,6 +166,14 @@
     return el;
   }
 
+  // Helsenorge-meldinger (XHTML) vises i PasientSky i et element med klassen
+  // «textXhtml». Hele elementet er pasientmeldingen: et klikk eller en kobling
+  // inni det (f.eks. første avsnitt) gjelder hele meldingen.
+  const HN_MSG_SEL = ".textXhtml";
+  function hnMessageBox(el) {
+    return (el && el.nodeType === 1 && el.closest && el.closest(HN_MSG_SEL)) || null;
+  }
+
   function captureEntry(el) {
     return { key: F.frameKey(), selector: F.cssPath(el), attrs: F.captureAttrs(el) };
   }
@@ -193,7 +201,8 @@
       e.preventDefault();
       e.stopPropagation();
       const target = part !== "message" ? F.editableFrom(e.target)
-        : (kind.listMessage && e.target.closest && e.target.closest("ul, ol")) || messageContainerFrom(e.target);
+        : (kind.listMessage && e.target.closest && e.target.closest("ul, ol")) ||
+          hnMessageBox(e.target) || messageContainerFrom(e.target);
       if (!target) {
         F.toast("Det var ikke et skrivefelt – klikk i " + FIELD_NAMES[part] + ".", "error");
         return;
@@ -243,6 +252,10 @@
 
   // Meldingselementet er ikke redigerbart, så F.findElement passer ikke.
   function findMessageEl(entry) {
+    const el = findMessageElRaw(entry);
+    return (el && hnMessageBox(el)) || el;
+  }
+  function findMessageElRaw(entry) {
     if (!entry) return null;
     const a = entry.attrs || {};
     if (a.id) {
@@ -1012,11 +1025,27 @@
     return null;
   }
 
+  // Helsenorge-meldingen i samme vindu som svarfeltet: den nærmeste over
+  // feltet, ellers den siste. Ligger den i et annet vindu, kobles den med ett
+  // klikk som før.
+  function autoHnMessage(anchor) {
+    const list = Array.from(document.querySelectorAll(HN_MSG_SEL))
+      .filter((n) => !F.isOwnUi(n) && F.isVisible(n) && readMessageText(n));
+    if (!list.length) return null;
+    const above = list.filter((n) => before(n, anchor));
+    return above.length ? above[above.length - 1] : list[list.length - 1];
+  }
+
   // 3) svar: tekstfelt merket «Svar»/«Beskjed»
   function autoReply(ctx) {
     for (const m of ctx.multi) {
       const hit = fieldNames(m).find((n) => REPLY_NAMES.indexOf(n) !== -1 || REPLY_RE.test(n));
       if (hit) {
+        const message = autoHnMessage(m);
+        if (message) {
+          return { kind: "hnReply", anchor: m, els: { reply: m, message }, auto: true,
+            reason: "Helsenorge-svar – fant pasientmeldingen og svarfelt merket «" + hit + "» (automatisk)" };
+        }
         return { kind: helsenorgeish() ? "hnReply" : "dialog", anchor: m, els: { reply: m }, auto: true,
           reason: "Svar – fant svarfelt merket «" + hit + "» (automatisk)" };
       }
