@@ -198,9 +198,14 @@ Når ingen manuell kobling passer, ser KI-linjen selv etter:
 | Ny melding / eKontakt | emnefelt («Emne»/«Tittel», eller name/id/formcontrolname med «subject») fulgt av et tekstfelt – uansett hva tekstfeltet heter | emne + tekst |
 | Reseptfornyelse | «Forespørsel om reseptfornyelse», listen under, «Beskjed»-felt | Beskjed (KI-en får bare listen) |
 | Svar (dialog, Helsenorge) | tekstfelt merket «Svar»/«Beskjed» (etikett eller plassholder, f.eks. «Skriv svar…») | svarfeltet |
+| Helsenorge-svar: pasientmeldingen (fra 1.13.3) | Helsenorge-meldingen (`.textXhtml`) i samme vindu som svarfeltet – den nærmeste over feltet | – (KI-en får hele meldingen) |
 
 «Merket» betyr etikett, plassholder, aria-label eller kort tekst rett foran
 feltet. Journalfeltene regnes aldri som meldingsfelt.
+
+En Helsenorge-melding leses alltid i sin helhet: et klikk eller en eldre
+kobling som treffer ett avsnitt i meldingen (f.eks. `div.textXhtml > div`),
+gjelder hele meldingen.
 
 Rekkefølge: manuell kobling for ny melding → reseptfornyelse → emnefelt →
 manuell svarkobling → svarfelt. Et emnefelt betyr altså alltid ny melding,
