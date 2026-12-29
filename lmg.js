@@ -246,8 +246,6 @@
     const s = { meds, tiltak };
     FELT.forEach((f) => { s[f] = $(f).value; });
     KRYSS.forEach((f) => { s[f] = $(f).checked; });
-    // Behovet fra Claude står i notatet med en gang, men gjenstår til legen bekrefter eller retter det.
-    s.behovUbekreftet = behovForslag && !s.bekreft && !!s.behov.trim();
     s.konsultert = krysset("konsultert").concat($("konsultertAnnet").value.trim() || []);
     s.vurdert = krysset("vurdert");
     s.interaksjoner = ix.funn.map((f) => ixValg[[f.a, f.b, f.konsekvens].join("|")]).filter(Boolean);
@@ -269,7 +267,7 @@
     const uvalgt = tiltak.filter((t) => !t.valg).length;
     if (uvalgt) kort.push(uvalgt + " forslag");
     $("gjenstar").textContent = kort.length ? "Gjenstår: " + kort.join(", ") : "Klar til å kopieres";
-    $("behovHint").hidden = !behovForslag || s.bekreft;
+    $("behovHint").hidden = !behovForslag;
     const antall = [["fast", "faste"], ["behov", "ved behov"], ["kur", "kur"], ["ukjent", "uten type"]]
       .map(([t, n]) => [meds.filter((m) => m.type === t).length, n]).filter(([a]) => a).map((a) => a.join(" "));
     $("medTittel").textContent = "Legemidler" + (antall.length ? ": " + antall.join(", ") : "");
@@ -346,7 +344,6 @@
     if (r.behov && (behovForslag || !$("behov").value.trim())) {
       $("behov").value = r.behov;
       behovForslag = true;
-      $("bekreft").checked = false; // teksten er ny og må bekreftes på nytt
     }
     const ut = [boks(r.forslag.length ? r.forslag.length + " forslag. Ta stilling til hvert av dem." : "Claude hadde ingen forslag.")];
     $("kiMangler").replaceChildren();

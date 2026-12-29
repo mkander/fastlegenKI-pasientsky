@@ -203,7 +203,7 @@ async function nettleser() {
     assert.deepStrictEqual(await p.locator('#tiltak [aria-pressed="true"]').allTextContents(), ["Utføres", "Nei"]);
     assert.strictEqual(await p.inputValue("#oppfolging"), "Søvn og fall om 4 uker", "bare oppfølging av det som utføres");
     assert.match(await p.inputValue("#notat"), /Behov: 78 år/, "behovet fra Claude står i notatet straks");
-    assert.match(await p.textContent("#gjenstar"), /bekreftelse av behovet/, "men må bekreftes");
+    assert.ok(!/behov/.test(await p.textContent("#gjenstar")), "og gjenstår ikke");
     await kl("#steder button >> nth=0");
     await kl("#bekreft");
     assert.strictEqual(await p.textContent("#gjenstar"), "Klar til å kopieres");

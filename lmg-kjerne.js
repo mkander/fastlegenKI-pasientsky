@@ -178,7 +178,6 @@
   function krav(s) {
     const mangler = [];
     if (!clean(s.behov)) mangler.push("Vurdering av behov");
-    else if (s.behovUbekreftet) mangler.push("Bekreftelse av behovet");
     if (!s.konsultert.length) mangler.push("Hvem som er konsultert");
     const utfores = s.tiltak.filter((t) => t.valg === "utfores");
     if (!utfores.length && !s.ingenTiltak) mangler.push("Iverksatte tiltak (eller kryss av for at ingen endring er nødvendig)");
