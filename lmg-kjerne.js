@@ -262,7 +262,7 @@
     if (!s.samstemt) varsler.push("Legemiddellisten er ikke merket som " + (utenPasient(s) ? "kontrollert." : "samstemt."));
     if (/hjemmebesøk|sykebesøk/i.test(s.sted || "")) varsler.push("Takst 2ld kan ikke brukes i forbindelse med sykebesøk.");
     if (utenPasient(s)) {
-      if (!s.konsultert.length) varsler.push("Ingen er konsultert, og det står i notatet. Vurder selv om vilkårene for takst 2ld er oppfylt. Har du snakket med pasienten, velg «Telefon». 1bd kan ikke kombineres med 2ld.");
+      if (!s.konsultert.length) varsler.push((s.andreVurdert ? "Ingen er konsultert." : "Ingen er konsultert. Kryss av bekreftelsen på nytt, så notatet sier at det ikke er nødvendig å innhente opplysninger fra andre.") + " Takst 2ld kan brukes uten pasienten til stede (merknad B8), men opplysninger fra hjemmesykepleie, pårørende eller spesialist skal innhentes når det er nødvendig. 1bd kan ikke kombineres med 2ld.");
       if (utfores.length) varsler.push("Pasienten er ikke med. Skriv under Oppfølging hvordan pasienten får vite om endringene.");
     }
     return { mangler, varsler, skurrer: feil };
@@ -277,7 +277,7 @@
     linje("Behov", s.behov);
     const antall = (t) => s.meds.filter((m) => m.type === t).length;
     linje("Gjennomført", s.sted);
-    linje("Konsultert", s.konsultert.join(", ") || ((s.kilder || []).length ? "ingen, vurdert av legen ut fra kildene" : ""));
+    linje("Konsultert", s.konsultert.join(", ") || ((s.kilder || []).length ? "ingen, vurdert av legen ut fra kildene" + (s.andreVurdert ? ". Det er vurdert som ikke nødvendig å innhente opplysninger fra andre" : "") : ""));
     linje("Kilder", (s.kilder || []).join(", "));
     const g = [];
     if (s.meds.length) {

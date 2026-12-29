@@ -310,6 +310,12 @@ async function nettleser() {
     const nr = await p.inputValue("#notat");
     for (const x of ["Gjennomført: ved reseptfornyelse, uten pasienten til stede", "Konsultert: ingen, vurdert av legen", "Kilder: journal, epikriser, legens kjennskap til pasienten", "ikke samstemt med pasienten"]) assert.ok(nr.includes(x), x + "\n" + nr);
     assert.ok(!nr.includes("etterlevelse"));
+    // Bekreftelsen gjaldt en annen tekst, så påstanden om andre må bekreftes på nytt.
+    assert.ok(!nr.includes("innhente opplysninger") && await p.isVisible("#andreOrd"));
+    assert.match(await p.textContent("#krav"), /Kryss av bekreftelsen på nytt/);
+    await p.uncheck("#bekreft"); await p.check("#bekreft");
+    assert.match(await p.inputValue("#notat"), /Konsultert: ingen, vurdert av legen ut fra kildene\. Det er vurdert som ikke nødvendig å innhente opplysninger fra andre\n/);
+    assert.ok(!/på nytt/.test(await p.textContent("#krav")));
     assert.match(await p.textContent("#gjenstar"), /^Klar til å kopieres/);
     assert.match(await p.textContent("#listeOrd"), /kontrollert mot kildene/);
     assert.match(await p.textContent("#krav"), /begrunnet med samtale/, "motsigelse varsles");
@@ -318,6 +324,7 @@ async function nettleser() {
     if (process.env.BILDE) { await p.setViewportSize({ width: 400, height: 900 }); await p.locator("#bekreft").scrollIntoViewIfNeeded(); await p.screenshot({ path: process.env.BILDE + ".resept.png" }); }
     // Har legen likevel snakket med pasienten, gjelder det vanlige.
     await p.check('#konsultert input[value="pasienten"]');
+    assert.ok(await p.isHidden("#andreOrd"));
     assert.match(await p.inputValue("#notat"), /Konsultert: pasienten\nKilder: journal[\s\S]*legemiddellisten er samstemt[\s\S]*etterlevelse/);
     await p.locator("#steder button").first().click();
     assert.ok(!(await p.inputValue("#notat")).includes("Kilder:"));

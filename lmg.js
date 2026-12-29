@@ -42,6 +42,7 @@
   let hentet = false;   // er noe hentet fra journalen siden sist panelet var tomt?
   let sjekkTid = null;  // venter på at notatet skal stå stille før det leses gjennom
   let sjekk = { tekst: "", status: "", funn: [] }; // Claudes gjennomlesing av akkurat denne teksten
+  let bekreftetUtenAndre = false; // bekreftet mens teksten sa at andre ikke trenger å spørres
   let runde = 0;        // øker når pasienten byttes, så sene KI-svar forkastes
 
   function el(tag, cls, text) {
@@ -67,7 +68,7 @@
   function tom() {
     runde++;
     meds = []; tiltak = []; ixValg = {}; pasient = ""; brukteKi = false; hentet = false;
-    behovForslag = false; behovGrunnlag = ""; sistUendret = null; oppfEgen = false;
+    behovForslag = false; behovGrunnlag = ""; sistUendret = null; oppfEgen = false; bekreftetUtenAndre = false;
     FELT.forEach((f) => { $(f).value = ""; });
     $("ansvarlig").value = avsender;
     document.querySelectorAll('main input[type="checkbox"]').forEach((c) => { c.checked = false; });
@@ -304,6 +305,7 @@
     $("vurdert").querySelectorAll("input").forEach((i) => { if (/^(nyrefunksjon|interaksjoner|etterlevelse)$/.test(i.value)) i.checked = dekning(i.value); });
   }
 
+  const ingenAndre = (s) => K.utenPasient(s) && !s.konsultert.length;
   function tilstand() {
     const s = { meds, tiltak };
     FELT.forEach((f) => { s[f] = $(f).value; });
@@ -311,6 +313,7 @@
     s.konsultert = krysset("konsultert").concat($("konsultertAnnet").value.trim() || []);
     s.kilder = krysset("kilder");
     s.vurdert = krysset("vurdert");
+    s.andreVurdert = s.bekreft && bekreftetUtenAndre && ingenAndre(s);
     s.interaksjoner = ix.funn.map((f) => Object.assign({ a: f.a, b: f.b, grad: f.grad }, ixValg[[f.a, f.b, f.konsekvens].join("|")]));
     s.sok = ix;
     s.stotte = [];
@@ -324,6 +327,7 @@
     const s = tilstand();
     $("kilder").hidden = s.sted !== RESEPT && !s.kilder.length;
     $("listeOrd").textContent = K.utenPasient(s) ? "kontrollert mot kildene over" : "samstemt";
+    $("andreOrd").hidden = !ingenAndre(s);
     const k = K.krav(s);
     const ut = [];
     if (k.mangler.length) ut.push(boks("Mangler for takst 2ld: " + k.mangler.join("; ") + ".", "feil"));
@@ -541,6 +545,7 @@
   $("bekreft").onchange = () => {
     const paa = $("bekreft").checked;
     $("samstemt").checked = paa;
+    bekreftetUtenAndre = paa && ingenAndre(tilstand());
     $("vurdert").querySelectorAll("input").forEach((i) => { i.checked = paa && dekning(i.value); });
   };
   $("behov").addEventListener("input", () => { behovForslag = false; });

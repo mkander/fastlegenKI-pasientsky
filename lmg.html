@@ -77,7 +77,7 @@
       <label>Vurdering av behov <span class="krav">krav</span> <textarea id="behov" rows="2" placeholder="Hvorfor er gjennomgangen medisinsk nødvendig?"></textarea></label>
       <p id="behovHint" class="hint" hidden>Skrevet av Claude og tatt med i notatet. Risikoene følger forslagene over til du retter teksten.</p>
       <label>Oppfølging <textarea id="oppfolging" rows="2" placeholder="f.eks. kreatinin og BT om 4 uker"></textarea></label>
-      <label class="kryss bekreft"><input type="checkbox" id="bekreft" /> <span>Jeg bekrefter at legemiddellisten er <span id="listeOrd">samstemt</span>, og at jeg har vurdert <span id="punkter"></span></span></label>
+      <label class="kryss bekreft"><input type="checkbox" id="bekreft" /> <span>Jeg bekrefter at legemiddellisten er <span id="listeOrd">samstemt</span>,<span id="andreOrd" hidden> at det ikke er nødvendig å innhente opplysninger fra andre,</span> og at jeg har vurdert <span id="punkter"></span></span></label>
       <label class="kryss"><input type="checkbox" id="listeOppdatert" /> Oppdatert legemiddelliste er gitt til pasienten og andre som trenger den</label>
       <details>
         <summary>Flere detaljer</summary>
@@ -94,7 +94,7 @@
       <div id="krav"></div>
       <div id="sjekk" role="status"></div>
       <textarea id="notat" rows="14" readonly aria-label="Journalnotat"></textarea>
-      <p class="hint">Takst 2ld kan brukes inntil 3 ganger per kalenderår, og ikke sammen med 1bd, 2cd, 2ck, 11cd eller 11ck, på legevakt eller ved sykebesøk (Legeforeningens kommentarutgave, oktober 2025).</p>
+      <p class="hint">Takst 2ld gjelder egne listepasienter som trenger langvarig behandling med minst 4 legemidler, inntil 3 ganger per kalenderår. Den kan brukes uten pasienten til stede (merknad B8), men ikke sammen med 2cd, 2ck, 11cd eller 11ck. Legeforeningen skriver også at den ikke kan brukes på legevakt eller ved sykebesøk, og at 1bd ikke kan kombineres med andre takster enn 8 og L-takster.</p>
     </section>
     <footer>
       <div id="kopiStatus" role="status"></div>
