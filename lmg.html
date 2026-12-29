@@ -19,7 +19,7 @@
         <button id="hentVurder" type="button">Hent og vurder</button>
         <button id="hent" class="lett" type="button">Bare hent</button>
       </div>
-      <p class="hint">«Hent og vurder» leser journalen og sender legemidler, alder, kjønn og Klinikk notat til Claude. Pasientnavn og fødselsnummer fjernes, men andre navn i notatet blir med. Velg «Bare hent» for å se over først.</p>
+      <p id="hentHint" class="hint">«Hent og vurder» leser journalen og sender legemidler, alder, kjønn og Klinikk notat til Claude. Pasientnavn og fødselsnummer fjernes, men andre navn i notatet blir med. Velg «Bare hent» for å se over først.</p>
       <div id="tilgang" class="boks" hidden>
         <p>Gi tilgang til forskrivningsmodulen (forskrivning.no) for å hente hele legemiddellisten, og til dmp.no for å hente og oppdatere interaksjonsdata.</p>
         <button id="giTilgang" class="lett" type="button">Gi tilgang</button>
@@ -58,6 +58,7 @@
       <div id="kiStatus" role="status"></div>
       <p id="tastHint" class="hint" hidden>Tast <kbd>1</kbd> utføres, <kbd>2</kbd> senere eller <kbd>3</kbd> nei for det markerte forslaget.</p>
       <div id="tiltak"></div>
+      <div id="kiMangler"></div>
       <button id="nyttTiltak" class="lett" type="button">+ Eget tiltak</button>
       <label class="kryss"><input type="checkbox" id="ingenTiltak" /> Ingen endring nødvendig</label>
     </section>
@@ -73,7 +74,7 @@
       <div id="steder" class="knapper" role="group" aria-label="Hvordan gjennomgangen er gjort"></div>
       <fieldset id="konsultert"><legend>Konsultert <span class="krav">krav</span></legend></fieldset>
       <label>Vurdering av behov <span class="krav">krav</span> <textarea id="behov" rows="2" placeholder="Hvorfor er gjennomgangen medisinsk nødvendig?"></textarea></label>
-      <p id="behovHint" class="hint" hidden>Forslag fra Claude. Kommer med i notatet når du bekrefter under eller retter teksten.</p>
+      <p id="behovHint" class="hint" hidden>Forslag fra Claude. Står i notatet. Bekreft under, eller rett teksten.</p>
       <label>Oppfølging <textarea id="oppfolging" rows="2" placeholder="f.eks. kreatinin og BT om 4 uker"></textarea></label>
       <label class="kryss bekreft"><input type="checkbox" id="bekreft" /> <span>Jeg bekrefter at behovet stemmer, at legemiddellisten er samstemt, og at jeg har vurdert <span id="punkter"></span></span></label>
       <details>

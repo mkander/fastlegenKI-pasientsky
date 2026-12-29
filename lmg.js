@@ -62,7 +62,7 @@
     FELT.forEach((f) => { $(f).value = ""; });
     $("ansvarlig").value = avsender;
     document.querySelectorAll('main input[type="checkbox"]').forEach((c) => { c.checked = false; });
-    ["valg", "hentVarsler", "kiStatus", "kopiStatus"].forEach((i) => $(i).replaceChildren());
+    ["valg", "hentVarsler", "kiStatus", "kiMangler", "kopiStatus"].forEach((i) => $(i).replaceChildren());
     $("limTekst").value = "";
     $("ki").disabled = false;
     tegnAlt();
@@ -135,6 +135,7 @@
 
   /* ---------- tegne ---------- */
   function tegnMeds() {
+    $("hentHint").hidden = !!meds.length;
     $("pasient").hidden = !meds.length;
     $("pasient").textContent = (pasient ? pasient + " – " : "") + meds.length + " legemidler";
     $("alleFaste").hidden = !meds.some((m) => m.type === "ukjent");
@@ -214,10 +215,8 @@
       const k = el("div", "kort" + (t.valg && t.kategori ? " valgt" : "") + (t.valg === "nei" ? " nei" : "") + (i === naa ? " naa" : ""));
       k.tabIndex = -1;
       if (t.kategori) k.append(el("div", "grad " + ({ høy: "g1", middels: "g2" }[t.alvorlighet] || "g3"), t.kategori + " · " + t.alvorlighet + " prioritet"));
-      if (t.legemidler && t.legemidler.length) k.append(el("b", "", t.legemidler.join(" + ")));
-      if (t.funn) k.append(el("p", "funn", t.funn));
-      if (t.begrunnelse) k.append(el("p", "hint funn", t.begrunnelse));
-      const ta = el("textarea"); ta.rows = 2; ta.value = t.tekst;
+      if (t.legemidler && t.legemidler.length) k.append(el("b", "hva", t.legemidler.join(" + ")));
+      const ta = el("textarea", "anbefaling"); ta.rows = 3; ta.value = t.tekst;
       ta.setAttribute("aria-label", "Tekst i notatet");
       ta.oninput = () => { t.tekst = ta.value; tegnNotat(); };
       const rad = el("div", "valgrad");
@@ -235,7 +234,10 @@
         return b;
       };
       rad.append(...knapper, flytt(-1, "↑", "Flytt opp"), flytt(1, "↓", "Flytt ned"));
-      k.append(ta, rad);
+      k.append(ta);
+      if (t.funn) k.append(el("p", "funn", t.funn));
+      if (t.begrunnelse) k.append(el("p", "funn", t.begrunnelse));
+      k.append(rad);
       return k;
     }));
   }
@@ -244,8 +246,8 @@
     const s = { meds, tiltak };
     FELT.forEach((f) => { s[f] = $(f).value; });
     KRYSS.forEach((f) => { s[f] = $(f).checked; });
-    // Et behov Claude har skrevet, teller ikke før legen bekrefter eller retter det.
-    if (behovForslag && !s.bekreft) s.behov = "";
+    // Behovet fra Claude står i notatet med en gang, men gjenstår til legen bekrefter eller retter det.
+    s.behovUbekreftet = behovForslag && !s.bekreft && !!s.behov.trim();
     s.konsultert = krysset("konsultert").concat($("konsultertAnnet").value.trim() || []);
     s.vurdert = krysset("vurdert");
     s.interaksjoner = ix.funn.map((f) => ixValg[[f.a, f.b, f.konsekvens].join("|")]).filter(Boolean);
@@ -347,7 +349,8 @@
       $("bekreft").checked = false; // teksten er ny og må bekreftes på nytt
     }
     const ut = [boks(r.forslag.length ? r.forslag.length + " forslag. Ta stilling til hvert av dem." : "Claude hadde ingen forslag.")];
-    if (r.mangler.length) ut.push(boks("Opplysninger som ville gjort vurderingen sikrere: " + r.mangler.join("; "), "varsel"));
+    $("kiMangler").replaceChildren();
+    if (r.mangler.length) $("kiMangler").append(boks("Opplysninger som ville gjort vurderingen sikrere: " + r.mangler.join("; "), "varsel"));
     $("kiStatus").replaceChildren(...ut);
     tegnTiltak(); tegnNotat();
   }

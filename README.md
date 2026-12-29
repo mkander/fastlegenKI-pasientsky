@@ -161,8 +161,8 @@ som standard) starter `Alt+L` alt, også for neste pasient når panelet er åpen
 2. **Interaksjoner** slås opp lokalt i FEST. Legemidler som ikke gjenkjennes,
    vises som «Ikke sjekket». «Bør unngås» er krysset av for notatet på forhånd.
 3. **Claude** gir forslag legen må ta stilling til ett for ett. Oppfølging fylles
-   ut fra forslagene som utføres. Claude foreslår også teksten om behov, men den
-   kommer ikke i notatet før legen bekrefter eller retter den.
+   ut fra forslagene som utføres. Claude foreslår også teksten om behov. Den
+   står i notatet med en gang, men gjenstår til legen bekrefter eller retter den.
 4. **Journalnotatet** bygges av det legen har fylt ut, valgt eller latt stå, og
    kopieres til utklippstavlen. Panelet varsler når behov, konsulterte eller
    tiltak mangler (kravene til takst 2ld).
