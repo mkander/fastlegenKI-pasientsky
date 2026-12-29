@@ -145,7 +145,7 @@ async function nettleser() {
       if (u.host === "api.anthropic.com") {
         sendt = r.request().postData(); kall++;
         return r.fulfill({ json: { stop_reason: "end_turn", content: [{ type: "text", text: JSON.stringify({ behov: "78 år med fem legemidler og fallfare.",
-          forslag: [{ legemidler: ["Zopiklon"], kategori: "Risikolegemiddel", alvorlighet: "høy", funn: "Fallfare <b>x</b>", begrunnelse: "Svimmel.", tiltak: "Zopiklon trappes ned pga. svimmelhet.", oppfolging: "Søvn og fall om 4 uker." },
+          forslag: [{ legemidler: ["Zopiklon"], kategori: "Risikolegemiddel", alvorlighet: "høy", funn: "Fallfare <b>x</b>", begrunnelse: "Svimmel.", tiltak: "Zopiklon trappes ned pga. svimmelhet. Halver dosen i to uker, og ta deretter tabletten annenhver kveld i to uker før den stoppes.", oppfolging: "Søvn og fall om 4 uker." },
             { legemidler: ["Metoprolol"], kategori: "Kontroll/prøver", alvorlighet: "lav", funn: "Puls", begrunnelse: "", tiltak: "Puls kontrolleres.", oppfolging: "EKG om 1 uke" }],
           mangler: ["eGFR"] }) }] } });
       }
@@ -196,11 +196,14 @@ async function nettleser() {
     assert.strictEqual(await p.locator("#tiltak b").count(), 2, "HTML fra modellen tolkes ikke");
     assert.ok(!(await p.inputValue("#notat")).includes("Zopiklon"), "forslag er ikke med før legen velger");
 
+    assert.match(await p.inputValue("#notat"), /Behov: 78 år/);
+    if (process.env.BILDE) { await p.setViewportSize({ width: 400, height: 900 }); await p.screenshot({ path: process.env.BILDE + ".forslag.png" }); }
     await p.keyboard.press("1");
     await p.keyboard.press("3");
     assert.deepStrictEqual(await p.locator('#tiltak [aria-pressed="true"]').allTextContents(), ["Utføres", "Nei"]);
     assert.strictEqual(await p.inputValue("#oppfolging"), "Søvn og fall om 4 uker", "bare oppfølging av det som utføres");
-    assert.ok(!(await p.inputValue("#notat")).includes("Behov:"), "behovet fra Claude må bekreftes");
+    assert.match(await p.inputValue("#notat"), /Behov: 78 år/, "behovet fra Claude står i notatet straks");
+    assert.ok(!/behov/.test(await p.textContent("#gjenstar")), "og gjenstår ikke");
     await kl("#steder button >> nth=0");
     await kl("#bekreft");
     assert.strictEqual(await p.textContent("#gjenstar"), "Klar til å kopieres");
