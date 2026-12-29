@@ -35,6 +35,9 @@
   chrome.storage.sync.get("settings", ({ settings }) => { $("lmg").hidden = !(settings && settings.lmgEnabled); });
   let vindu = null;
   chrome.windows.getCurrent((w) => { vindu = w.id; });
-  $("lmg").addEventListener("click", () => { chrome.sidePanel.open({ windowId: vindu }).then(() => window.close()); });
+  $("lmg").addEventListener("click", () => { 
+    chrome.sidePanel.open({ windowId: vindu }).then(() => window.close());
+    chrome.runtime.sendMessage({ action: "flkLmgAapnet", vindu }).catch(() => {});
+  });
   $("opts").addEventListener("click", (e) => { e.preventDefault(); chrome.runtime.openOptionsPage(); });
 })();

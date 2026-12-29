@@ -1,6 +1,7 @@
 /* lmg-les.js — leser legemiddelliste og Klinikk notat for legemiddelgjennomgang.
  *
- * Kjøres bare når legen trykker «Hent fra journalen» i panelet (lmg.js), via
+ * Kjøres bare når legen henter i panelet (lmg.js), eller åpner det med
+ * automatisk henting slått på, via
  * chrome.scripting.executeScript i alle rammer utvidelsen har tilgang til.
  * Leser bare; klikker ikke, endrer ikke siden og lagrer ingenting. Verdien av
  * siste uttrykk går tilbake til panelet.
@@ -10,6 +11,7 @@
  *              rader (.grid-lib-item) under «Fast», «Behov» og «Kur».
  *   oversikt – tabellen med Legemiddel/Bruksområde/Dosering ved siden av
  *              Klinikk notat (pasientsky.no). Sier ikke om noe er fast.
+ * Alder og kjønn leses fra pasientlinjen øverst i PasientSky (.selected-patient).
  * Fanen for private notater ved siden av Klinikk notat (.tab-personal) leses aldri. */
 (() => {
   "use strict";
@@ -115,8 +117,19 @@
     return ta.value.trim();
   }
 
+  // «K78 010148 12345 | …». Fødselsnummeret tas aldri med videre.
+  function lesHode() {
+    const h = Array.from(document.querySelectorAll(".selected-patient")).filter(visible);
+    if (h.length !== 1) return null;
+    const m = /^([KFJMG])\s?(\d{1,3})(?=\s+\d{6})/.exec(text(h[0].querySelector(".selected-patient-description")));
+    const navn = text(h[0].querySelector(".selected-patient-link")).replace(/\d{6}\s?-?\s?\d{5}/g, "").trim();
+    if (!navn) return null;
+    return { navn, alder: m ? m[2] : "", kjonn: m ? (/[MG]/.test(m[1]) ? "Mann" : "Kvinne") : "" };
+  }
+
   const sfm = /(^|\.)forskrivning\.no$/.test(location.hostname);
   const liste = sfm ? lesSfm() : lesOversikt();
   const notat = sfm ? "" : lesNotat();
-  return liste || notat ? { liste, notat } : null;
+  const hode = sfm ? null : lesHode();
+  return liste || notat || hode ? { liste, notat, hode } : null;
 })();

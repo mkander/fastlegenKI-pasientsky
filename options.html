@@ -77,11 +77,15 @@
   <h2>Legemiddelgjennomgang</h2>
   <p class="hint">Et sidepanel som henter legemiddellisten og Klinikk notat fra PasientSky, slår opp interaksjoner i FEST, ber Claude om forslag og lager journalnotat for takst 2ld. Åpnes fra popupen eller med <code>Alt+L</code>.</p>
   <div class="privacy">
-    <p><b>Dette skjer med opplysningene:</b> Journalen leses bare når du trykker «Hent fra journalen», og ingenting lagres. Når du trykker «Få forslag fra Claude», sendes legemidlene, alder, kjønn, prøvesvar, Klinikk notat, plager og mål til Anthropic. Pasientnavnet sendes ikke, og fødselsnummer fjernes. Interaksjonsdata (FEST) hentes automatisk fra dmp.no og slås opp lokalt.</p>
+    <p><b>Dette skjer med opplysningene:</b> Journalen leses når du trykker «Hent og vurder» eller «Bare hent», og ingenting lagres. Når du trykker «Hent og vurder» eller «Få forslag fra Claude», sendes legemidlene, alder, kjønn, prøvesvar, Klinikk notat, plager og mål til Anthropic. Pasientnavnet og fødselsnummer fjernes. Andre navn i Klinikk notat, for eksempel pårørende, blir med. Bruk «Bare hent» når du vil se over notatet først. Interaksjonsdata (FEST) hentes automatisk fra dmp.no og slås opp lokalt.</p>
     <p>Forslagene er beslutningsstøtte og kan være feil eller ufullstendige. Du vurderer hvert forslag selv.</p>
     <div class="row">
       <input type="checkbox" id="lmgEnabled" />
       <label for="lmgEnabled" style="margin:0;">Jeg har lest dette og vil bruke legemiddelgjennomgang</label>
+    </div>
+    <div class="row">
+      <input type="checkbox" id="lmgAuto" />
+      <label for="lmgAuto" style="margin:0;">Hent og vurder automatisk når jeg åpner panelet eller trykker <code>Alt+L</code>. Journalen leses og opplysningene over sendes da til Anthropic uten flere klikk.</label>
     </div>
   </div>
 
