@@ -86,7 +86,13 @@ Når utvidelsen lager et forslag til svar til pasienten, lager den også et kort
 Begrunnelse for `scripting`:
 
 ```text
-Brukes til å slå på tekstforkortelser (hotstrings) på google.com og intercom.com når brukeren selv legger dem til under Innstillinger, i tillegg til PasientSky og FastlegeKI. Utvidelsen registrerer da skriptet for tekstforkortelser på det nettstedet. Chrome spør brukeren om tillatelse først.
+Brukes til å slå på tekstforkortelser (hotstrings) på google.com og intercom.com når brukeren selv legger dem til under Innstillinger, i tillegg til PasientSky og FastlegeKI. Utvidelsen registrerer da skriptet for tekstforkortelser på det nettstedet. Chrome spør brukeren om tillatelse først. Brukes også til å lese legemiddellisten og Klinikk notat i PasientSky-fanen når brukeren trykker «Hent fra journalen» i legemiddelgjennomgangen.
+```
+
+Begrunnelse for `sidePanel`:
+
+```text
+Viser legemiddelgjennomgangen i et sidepanel ved siden av journalen, slik at legen kan se journalen mens gjennomgangen fylles ut.
 ```
 
 Begrunnelse for vertstillatelse:
@@ -94,12 +100,14 @@ Begrunnelse for vertstillatelse:
 ```text
 pasientsky.no: fyller ut journalfeltene og viser KI-linjen ved meldinger i journalsystemet PasientSky.
 fastlegen.com: leser notatet i FastlegeKI når brukeren trykker «Overfør tekst».
-api.anthropic.com: sender brukerens forespørsel om et forslag til Claude, med brukerens egen API-nøkkel, og bare når brukeren trykker «Generer svar».
+api.anthropic.com: sender brukerens forespørsel om et forslag til Claude, med brukerens egen API-nøkkel, og bare når brukeren trykker «Generer svar» eller «Få forslag fra Claude».
+client.pasientsky.forskrivning.no (valgfritt): leser legemiddellisten når brukeren trykker «Hent fra journalen» i legemiddelgjennomgangen.
+www.dmp.no (valgfritt): laster ned offentlige interaksjonsdata (FEST) fra Direktoratet for medisinske produkter. Ingen brukerdata sendes.
 google.com og intercom.com (valgfritt): tekstforkortelser i Gmail, Google-dokumenter og Intercom. Tilgangen gis aldri ved installasjon. Chrome spør først når brukeren selv legger til nettstedet for tekstforkortelser.
 ```
 
 **Ekstern kode:** *Nei, jeg bruker ikke ekstern kode.* All kode ligger i pakken. Utvidelsen henter
-bare data (svar fra Claude), aldri skript.
+bare data (svar fra Claude og interaksjonsdata fra DMP), aldri skript.
 
 **Databruk** – kryss av for:
 

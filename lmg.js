@@ -8,7 +8,7 @@
   "use strict";
   const K = window.LMG;
   const $ = (id) => document.getElementById(id);
-  const SFM = { origins: ["https://client.pasientsky.forskrivning.no/*"] };
+  const TILGANG = { origins: ["https://client.pasientsky.forskrivning.no/*", "https://www.dmp.no/*"] };
   const KONSULTERT = ["pasienten", "pårørende", "hjemmesykepleien", "sykehjem", "apotek", "spesialist"];
   const VURDERT = ["indikasjon", "effekt", "dosering og nyrefunksjon", "bivirkninger", "interaksjoner",
     "risikolegemidler", "dobbeltbehandling", "underbehandling", "etterlevelse", "seponering/nedtrapping"];
@@ -19,7 +19,7 @@
 
   let meds = [];
   let tiltak = [];
-  let ix = { tilgjengelig: false, funn: [], ikkeSjekket: [] };
+  let ix = { tilgjengelig: false, funn: [], ikkeSjekket: [], ikkeVurdert: [] };
   let ixValg = {};      // nøkkel → { med, tekst }
   let pasient = "";     // vises i panelet, sendes aldri
   let brukteKi = false;
@@ -61,7 +61,7 @@
   }
 
   /* ---------- hente fra journalen ---------- */
-  const harSfm = () => chrome.permissions.contains(SFM).catch(() => false);
+  const harTilgang = () => chrome.permissions.contains(TILGANG).catch(() => false);
 
   async function lesFane() {
     // ?fane= brukes bare når siden åpnes som egen fane (testene)
@@ -78,7 +78,7 @@
     $("hent").disabled = true;
     $("valg").replaceChildren();
     try {
-      $("tilgang").hidden = await harSfm();
+      $("tilgang").hidden = await harTilgang();
       const rammer = await lesFane();
       const s = K.samle(rammer);
       if (s.valg) {
@@ -144,12 +144,13 @@
     ix = K.interaksjoner(meds, fest);
     const ut = [];
     if (!meds.length) ut.push(el("p", "hint", "Hent eller legg inn legemidler først."));
-    else if (!ix.tilgjengelig) ut.push(boks("Interaksjonsdata mangler i denne versjonen. Ingenting er sjekket.", "feil"));
+    else if (!ix.tilgjengelig) ut.push(boks("Interaksjonsdata er ikke lastet ned ennå. Ingenting er sjekket.", "feil"));
     else {
-      ut.push(el("p", "hint", "Kilde: FEST (DMP), " + ix.dato + "."));
+      ut.push(el("p", "hint", "Kilde: FEST (DMP), " + ix.dato + ". Oppdateres automatisk."));
       const alder = (Date.now() - Date.parse(ix.dato)) / 864e5;
-      if (alder > 60) ut.push(boks("Interaksjonsdataene er " + Math.round(alder) + " dager gamle.", "varsel"));
+      if (alder > 45) ut.push(boks("Interaksjonsdataene er " + Math.round(alder) + " dager gamle.", "varsel"));
       if (ix.ikkeSjekket.length) ut.push(boks("Ikke sjekket (ikke gjenkjent): " + ix.ikkeSjekket.join("; "), "varsel"));
+      if (ix.ikkeVurdert.length) ut.push(boks("FEST har ikke vurdert interaksjoner for: " + ix.ikkeVurdert.join("; "), "varsel"));
       if (!ix.funn.length) ut.push(el("p", "", "Ingen treff i FEST for de legemidlene som ble gjenkjent."));
     }
     for (const f of ix.funn) {
@@ -224,6 +225,27 @@
   }
   function tegnAlt() { tegnMeds(); tegnIx(); tegnTiltak(); tegnNotat(); }
 
+  /* ---------- interaksjonsdata ---------- */
+  let festJobb = null;
+  function oppdaterFest() {
+    if (festJobb) return festJobb;
+    festJobb = (async () => {
+      if (!fest) { fest = await FEST.lagret(); if (fest) tegnFest(); }
+      if (!(await harTilgang())) return;
+      if (!fest) $("festStatus").replaceChildren(boks("Henter interaksjonsdata fra DMP. Det tar noen sekunder første gang."));
+      try {
+        const ny = await FEST.oppdater(fest);
+        if (ny) { fest = ny; tegnFest(); }
+        $("festStatus").replaceChildren();
+      } catch (e) {
+        $("festStatus").replaceChildren(boks("Klarte ikke å oppdatere interaksjonsdataene. " + ((e && e.message) || e) +
+          (fest ? " Bruker utgaven fra " + fest.dato + "." : ""), "varsel"));
+      }
+    })().finally(() => { festJobb = null; });
+    return festJobb;
+  }
+  function tegnFest() { tegnIx(); tegnNotat(); }
+
   /* ---------- Claude ---------- */
   async function ki() {
     if (!meds.length) { $("kiStatus").replaceChildren(boks("Hent eller legg inn legemidler først.", "feil")); return; }
@@ -243,7 +265,7 @@
     const data = {
       legemidler: meds.map((m) => ({ navn: m.navn, form: m.form, styrke: m.styrke, dosering: vask(m.dose), bruksomrade: vask(m.bruk), type: m.type })),
       interaksjoner: ix.funn.map((f) => ({ a: f.a, b: f.b, grad: GRAD[f.grad] || "", konsekvens: f.konsekvens })),
-      ikkeSjekket: ix.ikkeSjekket
+      ikkeSjekket: ix.ikkeSjekket.concat(ix.ikkeVurdert)
     };
     for (const f of ["alder", "kjonn", "blodtrykk", "egfr", "prover", "sykdommer", "plager", "maal"]) data[f] = vask(s[f]);
     let r;
@@ -293,7 +315,7 @@
     if (!$("ansvarlig").value) $("ansvarlig").value = avsender;
     $("av").hidden = paa;
     $("alt").hidden = !paa;
-    if (paa) { $("tilgang").hidden = await harSfm(); tegnNotat(); }
+    if (paa) { $("tilgang").hidden = await harTilgang(); tegnNotat(); oppdaterFest(); }
   }
 
   kryssliste("konsultert", KONSULTERT);
@@ -304,7 +326,7 @@
   $("kopier").onclick = kopier;
   $("tilInnst").onclick = () => chrome.runtime.openOptionsPage();
   $("giTilgang").onclick = async () => {
-    if (await chrome.permissions.request(SFM)) { $("tilgang").hidden = true; hent(); }
+    if (await chrome.permissions.request(TILGANG)) { $("tilgang").hidden = true; oppdaterFest(); hent(); }
   };
   $("limLegg").onclick = () => {
     meds = meds.concat(K.tolkLinjer($("limTekst").value));
@@ -317,7 +339,6 @@
   chrome.storage.onChanged.addListener((c, omr) => { if (omr === "sync" && c.settings) innstillinger(); });
 
   (async () => {
-    try { fest = await (await fetch(chrome.runtime.getURL("fest-interaksjoner.json"))).json(); } catch (e) { fest = null; }
     await innstillinger();
     tegnAlt();
   })();

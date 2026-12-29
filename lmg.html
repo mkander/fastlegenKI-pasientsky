@@ -18,7 +18,7 @@
       <h2>1. Legemidler</h2>
       <button id="hent" type="button">Hent fra journalen</button>
       <div id="tilgang" class="boks" hidden>
-        <p>Gi tilgang til forskrivningsmodulen (forskrivning.no) for å hente hele listen, med fast, ved behov og kur.</p>
+        <p>Gi tilgang til forskrivningsmodulen (forskrivning.no) for å hente hele legemiddellisten, og til dmp.no for å hente og oppdatere interaksjonsdata.</p>
         <button id="giTilgang" class="lett" type="button">Gi tilgang</button>
       </div>
       <div id="valg"></div>
@@ -53,11 +53,12 @@
       <fieldset id="konsultert"><legend>Konsultert <span class="krav">krav</span></legend></fieldset>
       <input id="konsultertAnnet" placeholder="Andre" aria-label="Andre som er konsultert" />
       <fieldset id="vurdert"><legend>Jeg har vurdert</legend></fieldset>
-      <label class="kryss"><input type="checkbox" id="samstemt" /> Legemiddellisten er samstemt</label>
+      <label class="kryss" style="margin-top:14px"><input type="checkbox" id="samstemt" /> Legemiddellisten er samstemt</label>
     </section>
 
     <section>
       <h2>4. Interaksjoner</h2>
+      <div id="festStatus" role="status"></div>
       <div id="ix"></div>
     </section>
 
@@ -84,6 +85,7 @@
     </section>
   </main>
   <script src="lmg-kjerne.js"></script>
+  <script src="fest.js"></script>
   <script src="lmg.js"></script>
 </body>
 </html>

@@ -24,7 +24,8 @@
   "optional_host_permissions": [
     "https://*.google.com/*",
     "https://*.intercom.com/*",
-    "https://client.pasientsky.forskrivning.no/*"
+    "https://client.pasientsky.forskrivning.no/*",
+    "https://www.dmp.no/*"
   ],
   "minimum_chrome_version": "116",
   "side_panel": {

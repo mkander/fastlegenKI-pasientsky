@@ -140,6 +140,37 @@ ligger innebygd i `background.js`.
    fjernes automatisk før sending — og KI-en lager emne, melding med
    forklaring/plan og journalnotat.
 
+### Legemiddelgjennomgang (fra 1.14.0, avslått som standard)
+
+Slås på under Innstillinger → **Legemiddelgjennomgang**. Åpnes som sidepanel
+fra popupen eller med `Alt+L`.
+
+1. **Hent fra journalen** leser legemiddellisten i forskrivningsmodulen (SFM,
+   `client.pasientsky.forskrivning.no`) med fast/behov/kur, og Klinikk notat i
+   PasientSky. Er SFM ikke åpen, brukes oversikten ved siden av Klinikk notat;
+   da må type velges for hånd. Fanen ved siden av Klinikk notat leses aldri.
+   Legemidler kan også limes inn.
+2. **Interaksjoner** slås opp lokalt i FEST. Legemidler som ikke gjenkjennes,
+   vises som «Ikke sjekket».
+3. **Få forslag fra Claude** gir forslag legen må ta stilling til ett for ett.
+4. **Journalnotatet** bygges bare av det legen har fylt ut eller valgt, og
+   kopieres til utklippstavlen. Panelet varsler når behov, konsulterte eller
+   tiltak mangler (kravene til takst 2ld).
+
+**Interaksjonsdataene oppdateres uten ny versjon av utvidelsen.** Når panelet
+åpnes, spør `fest.js` DMP høyst én gang i døgnet om FEST-filen er endret, og
+laster den i så fall ned fra `www.dmp.no`. Er filen ødelagt eller har uventet
+innhold, brukes forrige utgave videre, med varsel.
+
+**Sikring mot pasientforveksling:** skjulte journalvinduer leses ikke, flere
+åpne journaler gir et valg, listene i SFM og journalen sammenlignes, panelet
+tømmes når en annen pasient hentes, og kopiering varsler hvis PasientSky viser
+en annen pasient. Ingen pasientopplysninger lagres.
+
+Filer: `lmg-les.js` (lesing), `lmg-kjerne.js` (logikk), `fest.js`
+(interaksjonsdata), `lmg.html/.css/.js` (panelet). Test:
+`node tester/lmg.test.js` (krever Playwright).
+
 ### eKontakt via Helsenorge
 
 Meldinger kan også sendes som eKontakt via Helsenorge. Ny melding («Emne» +

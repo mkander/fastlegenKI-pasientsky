@@ -22,7 +22,7 @@ ROOT = Path(__file__).resolve().parent
 DIST = ROOT / "dist"
 
 # Filer som skal med (alt annet – README, store/, testfiler, ikonets SVG-kilde – utelates)
-INCLUDE = ["manifest.json", "*.js", "*.html", "*.css", "*.json", "icons/*.png"]
+INCLUDE = ["manifest.json", "*.js", "*.html", "*.css", "icons/*.png"]
 EXCLUDE = {"pakk.py"}
 
 

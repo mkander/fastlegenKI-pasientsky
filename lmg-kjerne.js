@@ -72,55 +72,87 @@
   // Fjern fødselsnummer (11 sifre, ev. med mellomrom) før noe sendes.
   const utenFnr = (s) => String(s || "").replace(/(^|\D)\d{6}[ .-]?\d{5}(?!\d)/g, "$1[fjernet]");
 
-  /* ---------- interaksjoner (FEST) ----------
-   * data = { dato, stoffer: {navn: [atc]}, varer: {navn: [atc]},
-   *          regler: [{ g: 1–4, a: [atc], b: [atc], n, k, h, s }] }
-   * g: 1 bør unngås, 2 forholdsregler, 3 ingen tiltak nødvendig (se lag_fest.py). */
-  const SALT = /(natrium|kalium|kalsium|magnesium|hydroklorid|klorid|dihydrat|monohydrat|suksinat|tartrat|maleat|mesilat|besilat|fumarat|fosfat|sulfat|acetat|sitrat|bromid|hydrobromid|trihydrat|heminydrat|hemihydrat)+$/;
+  /* ---------- interaksjoner (FEST, se fest.js) ----------
+   * g: 1 bør unngås, 2 forholdsregler bør tas, 3 ingen tiltak nødvendig. */
 
-  function finnAtc(navn, data) {
-    const t = norm(navn);
-    const hit = new Set();
-    const legg = (l) => (l || []).forEach((a) => hit.add(a));
-    const ukjent = [];
-    for (const del of t.split(/[,()+/]| og /).map(clean).filter((d) => /[a-zæøå]{3,}/.test(d))) {
-      const ord = del.split(" ");
-      let funnet = false;
-      for (let n = ord.length; n > 0 && !funnet; n--) {
-        const kand = ord.slice(0, n).join(" ");
-        for (const k of [kand, kand.replace(SALT, "")]) {
-          const l = k.length > 2 && (own(data.stoffer, k) || own(data.varer, k));
-          if (l) { legg(l); funnet = true; break; }
-        }
-      }
-      if (!funnet) ukjent.push(del);
+  const SALT = /(natrium|kalium|kalsium|magnesium|hydroklorid|dihydroklorid|hydrobromid|suksinat|tartrat|maleat|mesilat|besilat|fumarat|fosfat|sulfat|acetat|sitrat)$/;
+
+  // SFM viser «Paracetamol, Kodein» eller «Preparat (Stoff, Stoff)», med form og
+  // styrke i egne kolonner. FEST skriver «paracetamol/kodein tab 400 mg/30 mg».
+  function finnAtc(m, data) {
+    const navn = norm(m.navn);
+    const form = norm(m.form);
+    const styrke = norm(m.styrke).replace(/, (?=\d)/g, "/");
+    const par = /^([^(]+?)\s*\((.+)\)$/.exec(navn);
+    const stoffer = (par ? par[2] : navn).split(/\s*[,/]\s*(?!\d)|\s+og\s+/).map(clean).filter(Boolean);
+    const kand = [];
+    if (par) kand.push(par[1]);
+    kand.push(stoffer.join("/"), stoffer.slice().reverse().join("/"), navn);
+    const P = data.produkter;
+    const med = (f) => Array.from(new Set(P.filter(f).map((p) => p[1])));
+    // Flere enn fire mulige koder betyr at navnet er for vagt til å slås opp.
+    const ok = (l) => l.length > 0 && l.length <= 4;
+
+    let atc = [];
+    const prov = (l) => { if (!atc.length && ok(l)) atc = l; };
+    for (const k of kand) {
+      const hel = [k, form, styrke].filter(Boolean).join(" ");
+      prov(med((p) => p[0] === hel));
+      if (form) prov(med((p) => p[0].startsWith(k + " " + form + " ")));
     }
-    return { atc: Array.from(hit), ukjent };
+    for (const k of kand) {
+      prov(med((p) => p[0].startsWith(k + " ")));
+    }
+    // Saltnavn: «levotyroksin» og «levotyroksinnatrium» er samme virkestoff.
+    for (const k of kand) {
+      const uten = k.replace(SALT, "");
+      if (uten.length > 5 && !/[ /]/.test(uten)) prov(med((p) => p[0].split(" ")[0].replace(SALT, "") === uten));
+    }
+    // Innlimt linje: dropp ord bakfra til noe passer.
+    for (const k of kand) {
+      const ord = k.split(" ");
+      for (let n = ord.length - 1; n > 0 && !atc.length; n--) {
+        const start = ord.slice(0, n).join(" ") + " ";
+        if (start.length > 4) prov(med((p) => p[0].startsWith(start)));
+      }
+    }
+    // Kombinasjon FEST ikke har som ett produkt: alle delene må være kjent.
+    if (!atc.length && stoffer.length > 1) {
+      const deler = stoffer.map((x) => med((p) => p[0].startsWith(x + " ")));
+      if (deler.every(ok)) atc = Array.from(new Set(deler.flat()));
+    }
+    return { atc, koder: atc.concat(stoffer.map((x) => "n:" + x)) };
   }
-  const own = (o, k) => (o && Object.prototype.hasOwnProperty.call(o, k) ? o[k] : null);
 
   function interaksjoner(meds, data) {
-    if (!data || !data.regler) return { tilgjengelig: false, funn: [], ikkeSjekket: meds.map((m) => m.navn) };
-    const opp = meds.map((m) => ({ m, r: finnAtc(m.navn, data) }));
+    if (!data || !data.regler) return { tilgjengelig: false, funn: [], ikkeSjekket: meds.map((m) => m.navn), ikkeVurdert: [] };
+    const iv = new Set(data.ikkeVurdert || []);
+    const opp = meds.map((m) => ({ m, r: finnAtc(m, data) }));
+    const kjent = opp.filter((o) => o.r.atc.length);
     const ikkeSjekket = opp.filter((o) => !o.r.atc.length).map((o) => o.m.navn);
-    const har = (atc, liste) => atc.some((x) => liste.some((y) => x === y || (y.length < 7 && x.indexOf(y) === 0)));
+    const ikkeVurdert = kjent.filter((o) => o.r.atc.every((a) => iv.has(a))).map((o) => o.m.navn);
+    // Hvilke legemidler treffer hver side av hver regel? Listene i FEST er
+    // komplette på alle ATC-nivåer, så kodene sammenlignes nøyaktig.
     const funn = [];
-    for (let i = 0; i < opp.length; i++) {
-      for (let j = i + 1; j < opp.length; j++) {
-        const A = opp[i].r.atc, B = opp[j].r.atc;
-        if (!A.length || !B.length) continue;
-        const best = {};
-        for (const g of data.regler) {
-          if ((har(A, g.a) && har(B, g.b)) || (har(A, g.b) && har(B, g.a))) {
-            const k = g.k + "|" + g.h;
-            if (!best[k]) best[k] = { a: opp[i].m.navn, b: opp[j].m.navn, grad: g.g, konsekvens: g.k, handtering: g.h, situasjon: g.s || "" };
-          }
+    const sett = new Set();
+    for (const g of data.regler) {
+      const A = new Set(g.a), B = new Set(g.b);
+      const a = kjent.filter((o) => o.r.koder.some((x) => A.has(x)));
+      if (!a.length) continue;
+      const b = kjent.filter((o) => o.r.koder.some((x) => B.has(x)));
+      for (const x of a) {
+        for (const y of b) {
+          if (x === y) continue;
+          const i = meds.indexOf(x.m), j = meds.indexOf(y.m);
+          const id = Math.min(i, j) + "|" + Math.max(i, j) + "|" + g.k + "|" + g.h;
+          if (sett.has(id)) continue;
+          sett.add(id);
+          funn.push({ a: x.m.navn, b: y.m.navn, grad: g.g, konsekvens: g.k, handtering: g.h, situasjon: g.s });
         }
-        funn.push(...Object.values(best));
       }
     }
-    funn.sort((x, y) => x.grad - y.grad);
-    return { tilgjengelig: true, dato: data.dato, funn, ikkeSjekket };
+    funn.sort((x, y) => (x.grad || 9) - (y.grad || 9));
+    return { tilgjengelig: true, dato: data.dato, funn, ikkeSjekket, ikkeVurdert };
   }
 
   /* ---------- krav og takst ---------- */
