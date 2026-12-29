@@ -159,9 +159,12 @@ som standard) starter `Alt+L` alt, også for neste pasient når panelet er åpen
    Legemidler kan også limes inn. Alder og kjønn leses fra pasientlinjen øverst i
    PasientSky, og brukes bare når navnet er det samme som i SFM.
 2. **Interaksjoner** slås opp lokalt i FEST. Legemidler som ikke gjenkjennes,
-   vises som «Ikke sjekket». «Bør unngås» er krysset av for notatet på forhånd.
+   vises som «Ikke sjekket». Resultatet av søket står alltid i
+   notatet, også uten treff. «Bør unngås» og «forholdsregler» listes, og kan krysses bort.
 3. **Claude** gir forslag legen må ta stilling til ett for ett. Oppfølging fylles
-   ut fra forslagene som utføres. Claude skriver også teksten om behov. Den
+   ut fra forslagene som utføres. Tiltak skrives som
+   beslutninger, med egen tekst når de utsettes. Nyrefunksjon står bare som
+   vurdert når eGFR eller kreatinin er fylt ut. Claude skriver også teksten om behov. Den
    går rett inn i notatet, og legen kan rette den.
 4. **Journalnotatet** bygges av det legen har fylt ut, valgt eller latt stå, og
    kopieres til utklippstavlen. Panelet varsler når behov, konsulterte eller
