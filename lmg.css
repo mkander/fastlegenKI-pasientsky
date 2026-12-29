@@ -1,0 +1,39 @@
+/* lmg.css — sidepanelet for legemiddelgjennomgang */
+body { font: 13px/1.45 Roboto, "Segoe UI", system-ui, sans-serif; color: #1a1a1a; margin: 0; padding: 0 14px 30px; background: #fff; }
+header { display: flex; justify-content: space-between; align-items: center; position: sticky; top: 0; background: #fff; padding: 10px 0; z-index: 2; border-bottom: 1px solid #e2e6ee; }
+h1 { font-size: 16px; color: #0052e6; margin: 0; }
+h2 { font-size: 14px; margin: 20px 0 8px; }
+label { display: block; font-weight: 600; margin: 10px 0 0; }
+input:not([type="checkbox"]), select, textarea { width: 100%; box-sizing: border-box; padding: 7px 8px; border: 1px solid #b9c2d3; border-radius: 6px; font: inherit; font-weight: 400; background: #fff; color: inherit; margin-top: 3px; }
+textarea { resize: vertical; }
+:focus-visible { outline: 2px solid #0052e6; outline-offset: 1px; }
+button { padding: 9px 14px; border: 1px solid #0052e6; border-radius: 6px; background: #0052e6; color: #fff; font: 600 13px/1.2 inherit; font-family: inherit; cursor: pointer; margin: 6px 0; }
+button.lett { background: #f4f6fb; color: #1a1a1a; border-color: #b9c2d3; padding: 6px 10px; }
+button:disabled { opacity: .55; cursor: default; }
+fieldset { border: 0; padding: 0; margin: 12px 0 4px; }
+legend { font-weight: 600; padding: 0; }
+.kryss { font-weight: 400; display: flex; gap: 7px; align-items: flex-start; margin-top: 6px; }
+.kryss input { margin: 2px 0 0; flex: none; }
+.to { display: grid; grid-template-columns: 1fr 1fr; gap: 0 10px; }
+.hint { color: #5a6472; font-size: 12px; margin: 6px 0; }
+.krav { color: #5a6472; font-weight: 400; font-size: 11.5px; }
+.pasient { font-weight: 600; margin: 8px 0; }
+.boks { border: 1px solid #cfd6e4; border-radius: 6px; padding: 8px 10px; margin: 8px 0; background: #f7f9fd; }
+.boks p { margin: 0 0 4px; }
+.varsel { background: #fff6e0; border-color: #e5c675; }
+.feil { background: #fdecea; border-color: #f0b6b1; }
+.ok { background: #e9f6ee; border-color: #a9d8ba; }
+.med { display: grid; grid-template-columns: 1fr 92px 28px; gap: 0 8px; align-items: start; border-bottom: 1px solid #e2e6ee; padding: 7px 0; }
+.med b { overflow-wrap: anywhere; }
+.med small { color: #4a5362; display: block; }
+.med select { margin: 0; padding: 4px; }
+.med button { margin: 0; padding: 4px 8px; }
+.kort { border: 1px solid #cfd6e4; border-radius: 6px; padding: 9px 10px; margin: 8px 0; }
+.kort p { margin: 4px 0; }
+.kort .valgrad { display: grid; grid-template-columns: 1fr auto auto auto; gap: 6px; align-items: center; }
+.kort .valgrad button { margin: 0; padding: 5px 8px; }
+.kort select { margin: 0; }
+.grad { font-weight: 600; }
+.g1 { color: #b3261e; } .g2 { color: #8a5200; } .g3 { color: #4a5362; }
+#notat { font-family: ui-monospace, Consolas, monospace; font-size: 12px; background: #fbfcfe; }
+[hidden] { display: none !important; }

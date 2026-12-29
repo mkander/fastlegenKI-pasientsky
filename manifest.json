@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "FastlegeKI → PasientSky",
-  "version": "1.13.3",
+  "version": "1.14.0",
   "description": "Overfører notater fra FastlegeKI til PasientSky, lager KI-forslag til pasientmeldinger med Claude og utvider hotstrings.",
   "homepage_url": "https://helsekode.no/fastlegeki-pasientsky/",
   "icons": {
@@ -13,7 +13,8 @@
   "permissions": [
     "storage",
     "clipboardWrite",
-    "scripting"
+    "scripting",
+    "sidePanel"
   ],
   "host_permissions": [
     "https://*.fastlegen.com/*",
@@ -22,8 +23,21 @@
   ],
   "optional_host_permissions": [
     "https://*.google.com/*",
-    "https://*.intercom.com/*"
+    "https://*.intercom.com/*",
+    "https://client.pasientsky.forskrivning.no/*"
   ],
+  "minimum_chrome_version": "116",
+  "side_panel": {
+    "default_path": "lmg.html"
+  },
+  "commands": {
+    "legemiddelgjennomgang": {
+      "suggested_key": {
+        "default": "Alt+L"
+      },
+      "description": "Åpne legemiddelgjennomgang"
+    }
+  },
   "background": {
     "service_worker": "background.js"
   },
