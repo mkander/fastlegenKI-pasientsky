@@ -209,6 +209,41 @@
   }
   const harTid = (t) => /\d|(?<!\p{L})(neste|innen|uker?|måned(er)?|år|årlig|årskontroll|våren|sommeren|høsten|vinteren)(?!\p{L})/iu.test(t.replace(/\d+([.,]\d+)?\s*(mg|g|mikrog|ml|ie|%)/gi, ""));
 
+  const TALL = ["null", "ett", "to", "tre", "fire", "fem", "seks", "sju", "åtte", "ni", "ti", "elleve", "tolv"];
+  // Første ord i navnet, så «Marevan 2,5 mg» kjennes igjen i løpende tekst.
+  const stamme = (n) => clean(n).toLowerCase().split(/[\s,(]/)[0];
+
+  // Det som gjør at notatet ikke henger sammen. Tom liste når alt stemmer.
+  function skurrer(s) {
+    const ut = [];
+    const med = s.tiltak.filter((t) => t.valg && t.valg !== "nei" && clean(t.tekst));
+    const utfores = med.filter((t) => t.valg === "utfores");
+    const kort = (t) => "«" + (clean(t.tekst).length > 60 ? clean(t.tekst).slice(0, 57) + "…" : clean(t.tekst)) + "»";
+    motsigelser(s.tiltak).forEach((n) => ut.push(n + " har fått ulike svar i to forslag. Rett det ene, så notatet ikke motsier seg selv."));
+    if (utfores.length && s.ingenTiltak) ut.push("Du har både valgt tiltak og krysset av for at ingen endring er nødvendig.");
+    const alder = /^\d+$/.test(clean(s.alder)) && clean(s.alder);
+    const iTekst = Array.from(clean(s.behov).matchAll(/(\d{2,3})[ -]år(?!\p{L}*\s+siden)/gu)).map((x) => x[1]);
+    if (alder && iTekst.length && !iTekst.includes(alder)) ut.push("Alderen i behovet (" + iTekst[0] + " år) er en annen enn i pasientopplysningene (" + alder + " år).");
+    const f = clean(s.behov).toLowerCase().match(/(\d+|\p{L}+) faste (legemid|medisin)/u);
+    const n = f ? (/^\d/.test(f[1]) ? +f[1] : TALL.indexOf(f[1])) : -1;
+    const faste = s.meds.filter((m) => m.type === "fast").length;
+    if (n >= 0 && n !== faste) ut.push("Behovet sier " + f[1] + " faste legemidler, men " + faste + " er merket som faste i listen.");
+    const tekster = med.map((t) => (clean(t.tekst) + " " + (t.legemidler || []).join(" ")).toLowerCase());
+    if (med.length || s.ingenTiltak) for (const i of s.interaksjoner || []) {
+      if (!i.med || !i.a || i.grad > 2) continue;
+      if (!tekster.some((t) => t.includes(stamme(i.a)) && t.includes(stamme(i.b)))) ut.push("Interaksjonen " + i.a + " + " + i.b + " står i notatet, men det står ikke hva du har bestemt. Legg den til i et tiltak, eller fjern krysset.");
+    }
+    for (const t of utfores) {
+      if (/(?<!\p{L})(foreslår|foreslås|anbefaler|anbefales|bør)(?!\p{L})/iu.test(t.tekst)) ut.push(kort(t) + " er skrevet som et råd, ikke som noe som er bestemt.");
+      else if (/(?<!\p{L})(hvis|dersom|eventuelt|evt|etter avsluttet|etter fullført)(?!\p{L})/iu.test(t.tekst)) ut.push(kort(t) + " er betinget. Skriv hva som gjelder nå, og når resten skjer.");
+    }
+    const utenTid = med.filter((t) => t.valg === "senere" && !harTid(t.tekst)).length;
+    if (utenTid && !clean(s.oppfolging)) ut.push(utenTid + " punkt under «Vurderes senere» mangler tidspunkt. Skriv når under Oppfølging.");
+    else if (utfores.length && !clean(s.oppfolging)) ut.push("Oppfølging er tom. Skriv hvordan og når tiltakene følges opp.");
+    if (utenPasient(s) && s.tiltak.some((t) => t.valg === "uendret" && (t.grunner || []).includes(SAMTALE))) ut.push("Et forslag er begrunnet med samtale, men pasienten er ikke konsultert. Rett det ene.");
+    return ut;
+  }
+
   function krav(s) {
     const mangler = [];
     if (!clean(s.behov)) mangler.push("Vurdering av behov");
@@ -218,23 +253,19 @@
     const varsler = [];
     const faste = s.meds.filter((m) => m.type === "fast").length;
     const ukjent = s.meds.filter((m) => m.type === "ukjent").length;
-    if (faste < 4) varsler.push("Takst 2ld krever minst 4 legemidler i langvarig behandling. " + faste + " er merket som faste" + (ukjent ? ", " + ukjent + " mangler type" : "") + ".");
-    if (utfores.length && s.ingenTiltak) varsler.push("Du har både valgt tiltak og krysset av for at ingen endring er nødvendig.");
+    const feil = skurrer(s);
+    if (faste < 4) feil.unshift("Takst 2ld krever minst 4 legemidler i langvarig behandling. " + faste + " er merket som faste" + (ukjent ? ", " + ukjent + " mangler type" : "") + ".");
     const uvalgt = s.tiltak.filter((t) => !t.valg).length;
     if (uvalgt) varsler.push(uvalgt + " forslag er ikke tatt stilling til. De blir ikke med i notatet, men risikoen kan stå i behovet.");
-    motsigelser(s.tiltak).forEach((n) => varsler.push(n + " har fått ulike svar i to forslag. Rett det ene, så notatet ikke motsier seg selv."));
-    const utenTid = s.tiltak.filter((t) => t.valg === "senere" && clean(t.tekst) && !harTid(t.tekst)).length;
-    if (utenTid && !clean(s.oppfolging)) varsler.push(utenTid + " punkt under «Vurderes senere» mangler tidspunkt. Skriv når under Oppfølging.");
     if (s.meds.length && !s.sok.tilgjengelig) varsler.push("Interaksjoner er ikke sjekket i FEST. Det står derfor ikke noe søk i notatet.");
     if (s.bekreft && !s.vurdert.includes("nyrefunksjon")) varsler.push("eGFR eller kreatinin er ikke fylt ut, så nyrefunksjon står ikke som vurdert i notatet.");
     if (!s.samstemt) varsler.push("Legemiddellisten er ikke merket som " + (utenPasient(s) ? "kontrollert." : "samstemt."));
     if (/hjemmebesøk|sykebesøk/i.test(s.sted || "")) varsler.push("Takst 2ld kan ikke brukes i forbindelse med sykebesøk.");
     if (utenPasient(s)) {
-      if (!s.konsultert.length) varsler.push("Ingen er konsultert, og det står i notatet. Vurder selv om vilkårene for takst 2ld er oppfylt. 1bd kan ikke kombineres med 2ld.");
+      if (!s.konsultert.length) varsler.push((s.andreVurdert ? "Ingen er konsultert." : "Ingen er konsultert. Kryss av bekreftelsen på nytt, så notatet sier at det ikke er nødvendig å innhente opplysninger fra andre.") + " Takst 2ld kan brukes uten pasienten til stede (merknad B8), men opplysninger fra hjemmesykepleie, pårørende eller spesialist skal innhentes når det er nødvendig. 1bd kan ikke kombineres med 2ld.");
       if (utfores.length) varsler.push("Pasienten er ikke med. Skriv under Oppfølging hvordan pasienten får vite om endringene.");
-      if (s.tiltak.some((t) => t.valg === "uendret" && (t.grunner || []).includes(SAMTALE))) varsler.push("Et forslag er begrunnet med samtale, men pasienten er ikke konsultert. Rett det ene.");
     }
-    return { mangler, varsler };
+    return { mangler, varsler, skurrer: feil };
   }
 
   /* ---------- journalnotat ----------
@@ -246,7 +277,7 @@
     linje("Behov", s.behov);
     const antall = (t) => s.meds.filter((m) => m.type === t).length;
     linje("Gjennomført", s.sted);
-    linje("Konsultert", s.konsultert.join(", ") || ((s.kilder || []).length ? "ingen, vurdert av legen ut fra kildene" : ""));
+    linje("Konsultert", s.konsultert.join(", ") || ((s.kilder || []).length ? "ingen, vurdert av legen ut fra kildene" + (s.andreVurdert ? ". Det er vurdert som ikke nødvendig å innhente opplysninger fra andre" : "") : ""));
     linje("Kilder", (s.kilder || []).join(", "));
     const g = [];
     if (s.meds.length) {

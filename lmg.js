@@ -40,6 +40,9 @@
   let sistUendret = null; // forslaget tastene A–D gjelder
   let oppfEgen = false; // legen har selv skrevet i Oppfølging
   let hentet = false;   // er noe hentet fra journalen siden sist panelet var tomt?
+  let sjekkTid = null;  // venter på at notatet skal stå stille før det leses gjennom
+  let sjekk = { tekst: "", status: "", funn: [] }; // Claudes gjennomlesing av akkurat denne teksten
+  let bekreftetUtenAndre = false; // bekreftet mens teksten sa at andre ikke trenger å spørres
   let runde = 0;        // øker når pasienten byttes, så sene KI-svar forkastes
 
   function el(tag, cls, text) {
@@ -65,7 +68,7 @@
   function tom() {
     runde++;
     meds = []; tiltak = []; ixValg = {}; pasient = ""; brukteKi = false; hentet = false;
-    behovForslag = false; behovGrunnlag = ""; sistUendret = null; oppfEgen = false;
+    behovForslag = false; behovGrunnlag = ""; sistUendret = null; oppfEgen = false; bekreftetUtenAndre = false;
     FELT.forEach((f) => { $(f).value = ""; });
     $("ansvarlig").value = avsender;
     document.querySelectorAll('main input[type="checkbox"]').forEach((c) => { c.checked = false; });
@@ -302,6 +305,7 @@
     $("vurdert").querySelectorAll("input").forEach((i) => { if (/^(nyrefunksjon|interaksjoner|etterlevelse)$/.test(i.value)) i.checked = dekning(i.value); });
   }
 
+  const ingenAndre = (s) => K.utenPasient(s) && !s.konsultert.length;
   function tilstand() {
     const s = { meds, tiltak };
     FELT.forEach((f) => { s[f] = $(f).value; });
@@ -309,7 +313,8 @@
     s.konsultert = krysset("konsultert").concat($("konsultertAnnet").value.trim() || []);
     s.kilder = krysset("kilder");
     s.vurdert = krysset("vurdert");
-    s.interaksjoner = ix.funn.map((f) => ixValg[[f.a, f.b, f.konsekvens].join("|")]).filter(Boolean);
+    s.andreVurdert = s.bekreft && bekreftetUtenAndre && ingenAndre(s);
+    s.interaksjoner = ix.funn.map((f) => Object.assign({ a: f.a, b: f.b, grad: f.grad }, ixValg[[f.a, f.b, f.konsekvens].join("|")]));
     s.sok = ix;
     s.stotte = [];
     if (ix.tilgjengelig && meds.length > ix.ikkeSjekket.length) s.stotte.push("FEST interaksjonssøk");
@@ -322,16 +327,19 @@
     const s = tilstand();
     $("kilder").hidden = s.sted !== RESEPT && !s.kilder.length;
     $("listeOrd").textContent = K.utenPasient(s) ? "kontrollert mot kildene over" : "samstemt";
+    $("andreOrd").hidden = !ingenAndre(s);
     const k = K.krav(s);
     const ut = [];
     if (k.mangler.length) ut.push(boks("Mangler for takst 2ld: " + k.mangler.join("; ") + ".", "feil"));
+    k.skurrer.forEach((v) => ut.push(boks(v, "feil")));
     k.varsler.forEach((v) => ut.push(boks(v, "varsel")));
     if (!ut.length) ut.push(boks("Behov, konsulterte og tiltak er dokumentert.", "ok"));
     $("krav").replaceChildren(...ut);
     const kort = k.mangler.map((m) => m.replace(/ \(.*/, "").toLowerCase());
     const uvalgt = tiltak.filter((t) => !t.valg).length;
     if (uvalgt) kort.push(uvalgt + " forslag");
-    $("gjenstar").textContent = kort.length ? "Gjenstår: " + kort.join(", ") : "Klar til å kopieres";
+    planSjekk(!kort.length);
+    tegnSjekk(kort, k.skurrer.length);
     $("behovHint").hidden = !behovForslag;
     const antall = [["fast", "faste"], ["behov", "ved behov"], ["kur", "kur"], ["ukjent", "uten type"]]
       .map(([t, n]) => [meds.filter((m) => m.type === t).length, n]).filter(([a]) => a).map((a) => a.join(" "));
@@ -341,6 +349,70 @@
     $("ki").textContent = brukteKi ? "Vurder på nytt" : "Få forslag fra Claude";
     $("notat").value = K.notat(s);
     $("kopiStatus").replaceChildren();
+  }
+  // Bare standardvalg sendes fra «Konsultert»: fritekst der kan være navn på pårørende.
+  function sjekkTekst() {
+    const s = tilstand();
+    s.ansvarlig = "";
+    s.konsultert = krysset("konsultert").concat($("konsultertAnnet").value.trim() ? "andre" : []);
+    return vask(K.notat(s));
+  }
+  // Når alt er fylt ut, leser Claude notatet samlet. Det krever ingen klikk og
+  // hindrer aldri kopiering. Bare når Claude alt er brukt for pasienten.
+  function planSjekk(klar) {
+    clearTimeout(sjekkTid);
+    const tekst = klar && brukteKi ? sjekkTekst() : "";
+    if (tekst === sjekk.tekst) return;
+    sjekk = { tekst, status: "", funn: [] };
+    if (tekst) sjekkTid = setTimeout(lesGjennom, 1500);
+  }
+  async function lesGjennom() {
+    const min = sjekk;
+    min.status = "leser"; tegnSjekk();
+    let r;
+    try { r = await chrome.runtime.sendMessage({ action: "flkLmgSjekk", data: { notat: min.tekst, legemidler: meds.map((m) => [m.navn, m.styrke].filter(Boolean).join(" ") + " (" + m.type + ")") } }); }
+    catch (e) { r = null; }
+    if (min !== sjekk) return; // notatet er endret i mellomtiden
+    min.status = r && r.ok ? "lest" : "feilet";
+    min.funn = (r && r.ok && r.funn) || [];
+    tegnSjekk();
+  }
+  // Stedet i skjemaet teksten kommer fra. Bare når den står nøyaktig ett sted.
+  function rettested(fra) {
+    if (!fra || fra.length < 4) return null;
+    const steder = [];
+    for (const t of tiltak) if (t.valg && t.valg !== "nei" && t.tekst.includes(fra)) steder.push((til) => {
+      t.tekst = t.tekst.replace(fra, () => til);
+      if (t.tekster) t.tekster[t.valg] = t.tekst;
+    });
+    for (const id of ["behov", "oppfolging"]) if ($(id).value.includes(fra)) steder.push((til) => {
+      // Oppfølging bygges fra forslagene; rett den der, så den fortsatt følger valgene.
+      const felt = { utfores: "oppfolging", uendret: "oppfolgingUendret" };
+      const kilde = id === "oppfolging" && !oppfEgen && tiltak.find((t) => (t[felt[t.valg]] || "").includes(fra));
+      if (kilde) { kilde[felt[kilde.valg]] = kilde[felt[kilde.valg]].replace(fra, () => til); tegnOppfolging(); return; }
+      $(id).value = $(id).value.replace(fra, () => til);
+      if (id === "behov") behovForslag = false; else oppfEgen = true;
+    });
+    return steder.length === 1 ? steder[0] : null;
+  }
+  let sistKort = [], sistSkurrer = 0;
+  function tegnSjekk(kort, skurrer) {
+    if (kort) { sistKort = kort; sistSkurrer = skurrer; }
+    const n = sistSkurrer + sjekk.funn.length;
+    const slutt = n ? " · " + n + " ting å se på" : sjekk.status === "leser" ? " · leses gjennom …"
+      : sjekk.status === "lest" ? " · ingen merknader" : sjekk.status === "feilet" ? " · ikke lest gjennom" : "";
+    $("gjenstar").textContent = sistKort.length ? "Gjenstår: " + sistKort.join(", ") : "Klar til å kopieres" + slutt;
+    $("sjekk").replaceChildren(...sjekk.funn.map((f) => {
+      const b = boks(f.problem, "feil");
+      const rett = f.til && f.til !== f.fra && rettested(f.fra);
+      if (rett) {
+        b.append(el("p", "funn", "Forslag: " + f.til));
+        const k = el("button", "lett", "Rett"); k.type = "button";
+        k.onclick = () => { rett(f.til); tegnTiltak(); tegnNotat(); };
+        b.append(k);
+      }
+      return b;
+    }));
   }
   function tegnAlt() { tegnMeds(); tegnIx(); tegnTiltak(); tegnNotat(); }
 
@@ -366,6 +438,14 @@
   function tegnFest() { tegnIx(); synk(); tegnNotat(); }
 
   /* ---------- Claude ---------- */
+  // Pasientnavn og fødselsnummer fjernes fra fritekst før noe sendes.
+  function vask(v) {
+    let t = K.utenFnr(v);
+    for (const d of pasient.split(/[\s,]+/).filter((x) => x.length > 2)) {
+      t = t.replace(new RegExp("(^|[^\\p{L}])" + d.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "(?![\\p{L}])", "giu"), "$1[navn]");
+    }
+    return t;
+  }
   async function ki() {
     if (!meds.length) { $("kiStatus").replaceChildren(boks("Hent eller legg inn legemidler først.", "feil")); return; }
     if ($("ki").disabled) return;
@@ -381,13 +461,6 @@
     const s = tilstand();
     // Bare disse feltene sendes. Pasientnavnet er ikke med, og navnet fjernes
     // fra fritekst hvis det står der.
-    const vask = (v) => {
-      let t = K.utenFnr(v);
-      for (const d of pasient.split(/[\s,]+/).filter((x) => x.length > 2)) {
-        t = t.replace(new RegExp("(^|[^\\p{L}])" + d.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "(?![\\p{L}])", "giu"), "$1[navn]");
-      }
-      return t;
-    };
     const data = {
       legemidler: meds.map((m) => ({ navn: m.navn, form: m.form, styrke: m.styrke, dosering: vask(m.dose), bruksomrade: vask(m.bruk), type: m.type })),
       interaksjoner: ix.funn.map((f) => ({ a: f.a, b: f.b, grad: GRAD[f.grad] || "", konsekvens: f.konsekvens })),
@@ -472,6 +545,7 @@
   $("bekreft").onchange = () => {
     const paa = $("bekreft").checked;
     $("samstemt").checked = paa;
+    bekreftetUtenAndre = paa && ingenAndre(tilstand());
     $("vurdert").querySelectorAll("input").forEach((i) => { i.checked = paa && dekning(i.value); });
   };
   $("behov").addEventListener("input", () => { behovForslag = false; });

@@ -168,13 +168,20 @@ som standard) starter `Alt+L` alt, også for neste pasient når panelet er åpen
    Risikoene i behovet hentes fra forslagene, så notatet svarer på alle. Oppfølging fylles
    ut fra forslagene som utføres, og med kontroller for legemidler som beholdes.
    Claude samler alt om ett legemiddel i ett forslag. Panelet varsler hvis samme
-   legemiddel likevel får ulike svar, eller noe utsettes uten tidspunkt. Tiltak skrives som
+   legemiddel likevel får ulike svar, eller noe utsettes uten tidspunkt.
+   Når alt er fylt ut, leser Claude hele notatet én gang og sier bare fra hvis noe
+   ikke henger sammen. Faste regler kontrollerer det samme uten Claude: alder og antall
+   faste legemidler i behovet, interaksjoner uten beslutning, råd eller betingelser
+   i tiltakene, og tom oppfølging. Kontrollen hindrer aldri kopiering, og er ingen
+   garanti for at notatet godtas av Helfo. Tiltak skrives som
    beslutninger, med egen tekst når de utsettes. Nyrefunksjon står bare som
    vurdert når eGFR eller kreatinin er fylt ut. Claude skriver også teksten om behov. Den
    går rett inn i notatet, og legen kan rette den.
    **Reseptfornyelse** er for gjennomganger uten pasienten til stede. Notatet
    oppgir da kildene (journal, epikriser, legens kjennskap til pasienten), at ingen
-   er konsultert, og at listen ikke er samstemt med pasienten. Etterlevelse krysses
+   er konsultert, og at listen ikke er samstemt med pasienten. Legen bekrefter i samme
+   avkrysning som ellers at det ikke er nødvendig å innhente opplysninger fra andre.
+   Merknad B8 i normaltariffen sier at 2ld kan brukes uten pasienten til stede. Etterlevelse krysses
    ikke av automatisk. Kildene leses ikke av utvidelsen; legen bekrefter dem.
 4. **Journalnotatet** bygges av det legen har fylt ut, valgt eller latt stå, og
    kopieres til utklippstavlen. Panelet varsler når behov, konsulterte eller
@@ -352,7 +359,10 @@ mottar ingen data. Personvernerklæringen ligger på
 <https://helsekode.no/fastlegeki-pasientsky/personvern/>.
 
 - **Til Anthropic** sendes bare det som trengs for et KI-forslag, og bare når
-  du trykker: pasientens melding (eller innlimt materiale), stikkordene og
+  du ber om det. Unntak: legemiddelgjennomgang kan settes til å vurdere når panelet
+  åpnes, og når du har brukt Claude der, sendes også det ferdige notatet til
+  gjennomlesing uten et ekstra trykk (uten pasientnavn, fødselsnummer og legens navn).
+  For meldinger gjelder: pasientens melding (eller innlimt materiale), stikkordene og
   avsendernavnet. Det sendes direkte fra nettleseren med din egen API-nøkkel.
 - **Overført journaltekst** fra FastlegeKI ligger bare i nettleserens lokale
   lagring. Den slettes etter én time og når Chrome startes på nytt.
