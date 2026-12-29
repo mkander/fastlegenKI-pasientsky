@@ -163,9 +163,12 @@ som standard) starter `Alt+L` alt, også for neste pasient når panelet er åpen
    notatet, også uten treff. «Bør unngås» og «forholdsregler» listes, og kan krysses bort.
 3. **Claude** gir forslag legen må ta stilling til ett for ett: utføres,
    senere, uendret eller utelat. «Uendret» står i notatet som vurdert, med
-   en frivillig begrunnelse fra legen (tast `A`–`D`). «Utelat» tar det ikke med.
+   en frivillig begrunnelse fra legen (tast `A`–`D`). For prøver og nye legemidler
+   heter valget «Ikke nå» og har egne begrunnelser. «Utelat» tar det ikke med.
    Risikoene i behovet hentes fra forslagene, så notatet svarer på alle. Oppfølging fylles
-   ut fra forslagene som utføres. Tiltak skrives som
+   ut fra forslagene som utføres, og med kontroller for legemidler som beholdes.
+   Claude samler alt om ett legemiddel i ett forslag. Panelet varsler hvis samme
+   legemiddel likevel får ulike svar, eller noe utsettes uten tidspunkt. Tiltak skrives som
    beslutninger, med egen tekst når de utsettes. Nyrefunksjon står bare som
    vurdert når eGFR eller kreatinin er fylt ut. Claude skriver også teksten om behov. Den
    går rett inn i notatet, og legen kan rette den.

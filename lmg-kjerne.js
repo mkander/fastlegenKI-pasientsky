@@ -182,6 +182,33 @@
   const utenPasient = (s) => !!(s.kilder || []).length && !s.konsultert.includes("pasienten");
   const SAMTALE = "pasientens ønske etter samtale";
 
+  // Grunner legen kan velge når forslaget ikke gjennomføres. De må passe til det
+  // forslaget gjelder: en prøve kan ikke «tåles godt».
+  const EFFEKT = "god effekt og tåles godt";
+  const GRUNNER = {
+    legemiddel: ["nylig vurdert", EFFEKT, SAMTALE, "nytten vurderes som større enn risikoen"],
+    nytt: ["nylig vurdert", "ikke tilstrekkelig indikasjon nå", SAMTALE, "risikoen vurderes som større enn nytten"],
+    kontroll: ["tatt nylig", "ikke nødvendig nå", "følges opp av spesialist"]
+  };
+  const grunner = (t) => GRUNNER[t.gjelder] || GRUNNER.legemiddel;
+  // Er pasienten ikke spurt, sier notatet hvor opplysningen kommer fra.
+  const grunnTekst = (g, s) => (g === EFFEKT && utenPasient(s) ? g + " ut fra kildene" : g);
+
+  // Samme legemiddel med ulike svar, f.eks. både redusert og uendret.
+  function motsigelser(tiltak) {
+    const per = new Map();
+    for (const t of tiltak) {
+      if (!t.valg || t.valg === "nei" || (t.gjelder && t.gjelder !== "legemiddel")) continue;
+      for (const n of t.legemidler || []) {
+        const k = clean(n).toLowerCase().replace(/\s+[(\d].*$/, "") || clean(n).toLowerCase();
+        if (!per.has(k)) per.set(k, { navn: clean(n), valg: new Set() });
+        per.get(k).valg.add(t.valg);
+      }
+    }
+    return Array.from(per.values()).filter((x) => x.valg.size > 1).map((x) => x.navn);
+  }
+  const harTid = (t) => /\d|(?<!\p{L})(neste|innen|uker?|måned(er)?|år|årlig|årskontroll|våren|sommeren|høsten|vinteren)(?!\p{L})/iu.test(t.replace(/\d+([.,]\d+)?\s*(mg|g|mikrog|ml|ie|%)/gi, ""));
+
   function krav(s) {
     const mangler = [];
     if (!clean(s.behov)) mangler.push("Vurdering av behov");
@@ -195,6 +222,9 @@
     if (utfores.length && s.ingenTiltak) varsler.push("Du har både valgt tiltak og krysset av for at ingen endring er nødvendig.");
     const uvalgt = s.tiltak.filter((t) => !t.valg).length;
     if (uvalgt) varsler.push(uvalgt + " forslag er ikke tatt stilling til. De blir ikke med i notatet, men risikoen kan stå i behovet.");
+    motsigelser(s.tiltak).forEach((n) => varsler.push(n + " har fått ulike svar i to forslag. Rett det ene, så notatet ikke motsier seg selv."));
+    const utenTid = s.tiltak.filter((t) => t.valg === "senere" && clean(t.tekst) && !harTid(t.tekst)).length;
+    if (utenTid && !clean(s.oppfolging)) varsler.push(utenTid + " punkt under «Vurderes senere» mangler tidspunkt. Skriv når under Oppfølging.");
     if (s.meds.length && !s.sok.tilgjengelig) varsler.push("Interaksjoner er ikke sjekket i FEST. Det står derfor ikke noe søk i notatet.");
     if (s.bekreft && !s.vurdert.includes("nyrefunksjon")) varsler.push("eGFR eller kreatinin er ikke fylt ut, så nyrefunksjon står ikke som vurdert i notatet.");
     if (!s.samstemt) varsler.push("Legemiddellisten er ikke merket som " + (utenPasient(s) ? "kontrollert." : "samstemt."));
@@ -249,9 +279,11 @@
     else if (s.ingenTiltak) L.push("Tiltak: Ingen endring nødvendig etter gjennomgangen.");
     else if (ingenEndring(s)) L.push("Tiltak: Ingen endring nå.");
     const uen = s.tiltak.filter((t) => t.valg === "uendret" && clean(t.tekst));
-    if (uen.length) {
-      L.push("Vurdert, beholdes uendret:");
-      uen.forEach((t) => L.push("- " + clean(t.tekst) + ((t.grunner || []).length ? " Begrunnelse: " + t.grunner.join(", ") + "." : "")));
+    const ikkeNaa = (t) => t.gjelder === "nytt" || t.gjelder === "kontroll";
+    for (const [tittel, liste] of [["Vurdert, beholdes uendret:", uen.filter((t) => !ikkeNaa(t))], ["Vurdert, ikke aktuelt nå:", uen.filter(ikkeNaa)]]) {
+      if (!liste.length) continue;
+      L.push(tittel);
+      liste.forEach((t) => L.push("- " + clean(t.tekst) + ((t.grunner || []).length ? " Begrunnelse: " + t.grunner.map((g) => grunnTekst(g, s)).join(", ") + "." : "")));
     }
     const sen = s.tiltak.filter((t) => t.valg === "senere" && clean(t.tekst));
     if (sen.length) { L.push("Vurderes senere:"); sen.forEach((t) => L.push("- " + clean(t.tekst))); }
@@ -261,7 +293,7 @@
     return L.join("\n");
   }
 
-  const api = { samle, sammeNavn, tolkLinjer, utenFnr, finnAtc, interaksjoner, krav, utenPasient, SAMTALE, notat };
+  const api = { samle, sammeNavn, tolkLinjer, utenFnr, finnAtc, interaksjoner, krav, utenPasient, SAMTALE, grunner, grunnTekst, motsigelser, notat };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.LMG = api;
 })(typeof window !== "undefined" ? window : globalThis);
