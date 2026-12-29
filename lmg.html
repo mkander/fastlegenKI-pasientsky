@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="no">
+<head>
+  <meta charset="UTF-8" />
+  <title>Legemiddelgjennomgang</title>
+  <link rel="stylesheet" href="lmg.css" />
+</head>
+<body>
+  <header>
+    <h1>Legemiddelgjennomgang</h1>
+    <button id="tom" class="lett" type="button">Tøm</button>
+  </header>
+  <div id="av" class="boks varsel" hidden>
+    Legemiddelgjennomgang er slått av. <button id="tilInnst" class="lett" type="button">Åpne innstillinger</button>
+  </div>
+  <main id="alt" hidden>
+    <section>
+      <h2>1. Legemidler</h2>
+      <button id="hent" type="button">Hent fra journalen</button>
+      <div id="tilgang" class="boks" hidden>
+        <p>Gi tilgang til forskrivningsmodulen (forskrivning.no) for å hente hele legemiddellisten, og til dmp.no for å hente og oppdatere interaksjonsdata.</p>
+        <button id="giTilgang" class="lett" type="button">Gi tilgang</button>
+      </div>
+      <div id="valg"></div>
+      <p id="pasient" class="pasient" hidden></p>
+      <div id="hentVarsler"></div>
+      <div id="meds"></div>
+      <details id="limInn">
+        <summary>Lim inn eller skriv legemidler</summary>
+        <textarea id="limTekst" rows="4" placeholder="Ett legemiddel per linje. Linjene «Faste», «Ved behov» og «Kur» setter type for dem under."></textarea>
+        <button id="limLegg" class="lett" type="button">Legg til</button>
+      </details>
+    </section>
+
+    <section>
+      <h2>2. Pasientopplysninger</h2>
+      <div class="to">
+        <label>Alder <input id="alder" inputmode="numeric" /></label>
+        <label>Kjønn <select id="kjonn"><option value="">Velg</option><option>Kvinne</option><option>Mann</option></select></label>
+        <label>Blodtrykk <input id="blodtrykk" placeholder="f.eks. 128/76" /></label>
+        <label>eGFR <input id="egfr" /></label>
+      </div>
+      <label>Andre prøvesvar <input id="prover" placeholder="f.eks. K 4,4, HbA1c 52" /></label>
+      <label>Sykdommer (Klinikk notat) <textarea id="sykdommer" rows="3"></textarea></label>
+      <label>Aktuelle plager <textarea id="plager" rows="2" placeholder="f.eks. svimmel, ett fall siste 3 mnd."></textarea></label>
+      <label>Pasientens mål <input id="maal" /></label>
+    </section>
+
+    <section>
+      <h2>3. Gjennomføring</h2>
+      <label>Vurdering av behov <span class="krav">krav</span> <textarea id="behov" rows="2" placeholder="Hvorfor er gjennomgangen medisinsk nødvendig?"></textarea></label>
+      <label>Hvor og hvordan <input id="sted" placeholder="f.eks. på legekontoret med pasienten til stede" /></label>
+      <fieldset id="konsultert"><legend>Konsultert <span class="krav">krav</span></legend></fieldset>
+      <input id="konsultertAnnet" placeholder="Andre" aria-label="Andre som er konsultert" />
+      <fieldset id="vurdert"><legend>Jeg har vurdert</legend></fieldset>
+      <label class="kryss" style="margin-top:14px"><input type="checkbox" id="samstemt" /> Legemiddellisten er samstemt</label>
+    </section>
+
+    <section>
+      <h2>4. Interaksjoner</h2>
+      <div id="festStatus" role="status"></div>
+      <div id="ix"></div>
+    </section>
+
+    <section>
+      <h2>5. Forslag og tiltak</h2>
+      <p class="hint">Legemidler og opplysningene over sendes til Claude når du trykker. Pasientnavnet sendes ikke, og fødselsnummer fjernes. Se over fritekstfeltene for navn.</p>
+      <button id="ki" type="button">Få forslag fra Claude</button>
+      <div id="kiStatus" role="status"></div>
+      <div id="tiltak"></div>
+      <button id="nyttTiltak" class="lett" type="button">+ Eget tiltak</button>
+      <label class="kryss"><input type="checkbox" id="ingenTiltak" /> Ingen endring nødvendig</label>
+      <label>Oppfølging <textarea id="oppfolging" rows="2" placeholder="f.eks. kreatinin og BT om 4 uker"></textarea></label>
+      <label>Ansvarlig <input id="ansvarlig" /></label>
+      <label class="kryss"><input type="checkbox" id="listeOppdatert" /> Oppdatert legemiddelliste er gitt til pasienten og andre som trenger den</label>
+    </section>
+
+    <section>
+      <h2>6. Journalnotat</h2>
+      <div id="krav"></div>
+      <textarea id="notat" rows="14" readonly aria-label="Journalnotat"></textarea>
+      <button id="kopier" type="button">Kopier notat</button>
+      <div id="kopiStatus" role="status"></div>
+      <p class="hint">Takst 2ld kan brukes inntil 3 ganger per kalenderår, og ikke sammen med 2cd, 2ck, 11cd eller 11ck.</p>
+    </section>
+  </main>
+  <script src="lmg-kjerne.js"></script>
+  <script src="fest.js"></script>
+  <script src="lmg.js"></script>
+</body>
+</html>

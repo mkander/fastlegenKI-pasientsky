@@ -1,0 +1,235 @@
+/* Test av legemiddelgjennomgang i ekte Chromium med utvidelsen lastet.
+ * Kjør: node tester/lmg.test.js   (krever playwright)
+ * Alle pasienter og opplysninger er oppdiktet. Ingen nettverkskall går ut. */
+const { chromium } = require("playwright");
+const fs = require("fs");
+const os = require("os");
+const zlib = require("zlib");
+const path = require("path");
+const assert = require("assert");
+const K = require("../lmg-kjerne.js");
+const FEST = require("../fest.js");
+const ROT = path.join(__dirname, "..");
+/* Oppdiktet utdrag i samme format som FEST-filen fra DMP. */
+const stoff = (n, a) => `<Substans><Substans>${n}</Substans>${a ? `<Atc V="${a}" DN="x" />` : "<RefVirkestoff>ID_V1</RefVirkestoff>"}</Substans>`;
+const ST = '<Status V="A" DN="Aktiv" />';
+const prod = (t, n, a) => `<Oppf${t}><Id>x</Id>${ST}<${t} xmlns="y"><Atc V="${a}" DN="${n.split(" ")[0]}natrium" /><NavnFormStyrke>${n}</NavnFormStyrke></${t}></Oppf${t}>`;
+const regel = (g, a, b, k, h) => `<OppfInteraksjon>${ST}<Interaksjon><Relevans V="${g}" DN="x" /><KliniskKonsekvens>${k}</KliniskKonsekvens><Handtering>${h}</Handtering>
+<Substansgruppe><Navn>g</Navn>${a}</Substansgruppe><Substansgruppe>${b}</Substansgruppe></Interaksjon></OppfInteraksjon>`;
+const FESTXML = (dato, konsekvens) => `\ufeff<?xml version="1.0"?><FEST><HentetDato>${dato}T10:00:00</HentetDato>
+${prod("LegemiddelVirkestoff", "Warfarin tab 2,5 mg", "B01AA03")}${prod("LegemiddelMerkevare", "Marevan tab 2,5 mg", "B01AA03")}
+${prod("LegemiddelVirkestoff", "Metoprolol depottab 50 mg", "C07AB02")}${prod("LegemiddelVirkestoff", "Ibuprofen tab 400 mg", "M01AE01")}
+${prod("LegemiddelMerkevare", "Ibuprofen gel 5 %", "M02AA13")}${prod("LegemiddelVirkestoff", "Zopiklon tab 7,5 mg", "N05CF01")}
+${prod("LegemiddelVirkestoff", "Paracetamol/Kodein tab 400 mg/30 mg", "N02AJ06")}${prod("LegemiddelMerkevare", "Levaxin tab 50 mikrog", "H03AA01").replace("Levaxinnatrium", "Levotyroksinnatrium")}
+${prod("LegemiddelMerkevare", "Novothyral tab 75 mikrog", "H03AA03").replace("Novothyralnatrium", "Levotyroksin og liotyronin")}${prod("LegemiddelVirkestoff", "Rarstoff tab 1 mg", "V09XX01")}
+${"<Fyll>x</Fyll>".repeat(90000)}
+<OppfVirkestoff>${ST}<Virkestoff><Id>ID_V1</Id><Navn>Urtestoff</Navn></Virkestoff></OppfVirkestoff>
+<OppfInteraksjon>${ST}<InteraksjonIkkeVurdert><Atc V="V09XX01" DN="x" /></InteraksjonIkkeVurdert></OppfInteraksjon>
+${regel(1, stoff("Warfarin", "B01AA03"), stoff("Ibuprofen", "M01AE01") + stoff("Urtestoff"), konsekvens, "Velg annet &lt;smertestillende&gt;")}</FEST>`;
+function zip(xml) {
+  const d = zlib.deflateRawSync(Buffer.from(xml)), n = Buffer.from("fest251.xml");
+  const l = Buffer.alloc(30); l.writeUInt32LE(0x04034b50, 0); l.writeUInt16LE(8, 8); l.writeUInt16LE(n.length, 26);
+  const c = Buffer.alloc(46); c.writeUInt32LE(0x02014b50, 0); c.writeUInt16LE(8, 10); c.writeUInt32LE(d.length, 20); c.writeUInt16LE(n.length, 28);
+  const e = Buffer.alloc(22); e.writeUInt32LE(0x06054b50, 0); e.writeUInt32LE(30 + n.length + d.length, 16);
+  return Buffer.concat([l, n, d, c, n, e]);
+}
+const lesZip = (b) => FEST.les(FEST.xmlStrom(b.buffer.slice(b.byteOffset, b.byteOffset + b.length)));
+
+/* ---------- ren logikk ---------- */
+async function logikk() {
+  const DATA = await lesZip(zip(FESTXML("2026-12-23", "Økt blødningsrisiko")));
+  const m = (navn, type) => ({ navn, type: type || "fast" });
+  const l1 = (navn, form, styrke) => Object.assign(m(navn), { form, styrke });
+  const atc = (...x) => K.finnAtc(l1(...x), DATA).atc.join();
+  assert.strictEqual(DATA.dato, "2026-12-23");
+  assert.strictEqual(DATA.regler[0].h, "Velg annet <smertestillende>");
+  assert.strictEqual(atc("Paracetamol, Kodein", "tab", "400 mg, 30 mg"), "N02AJ06");
+  assert.strictEqual(atc("Kodein, Paracetamol", "tab", ""), "N02AJ06");
+  assert.strictEqual(atc("Marevan (Warfarin)", "tab", "2,5 mg"), "B01AA03");
+  assert.strictEqual(atc("Ibuprofen", "gel", "5 %"), "M02AA13", "formen skiller gel fra tablett");
+  assert.strictEqual(atc("Metoprolol depottab 100 mg x 1"), "C07AB02");
+  assert.strictEqual(atc("Levotyroksin", "tab", "50 mikrog"), "H03AA01", "saltnavn gjenkjennes, kombinasjon gir ikke treff");
+  assert.strictEqual(atc("Ukjentomab", "inj", "1 mg"), "");
+  const i = K.interaksjoner([l1("Ibuprofen", "tab", "400 mg"), m("Marevan 2,5 mg"), m("Ukjentomab"), m("Rarstoff")], DATA);
+  assert.strictEqual(i.funn.length, 1);
+  assert.deepStrictEqual([i.ikkeSjekket, i.ikkeVurdert], [["Ukjentomab"], ["Rarstoff"]]);
+  assert.deepStrictEqual(DATA.regler[0].b, ["M01AE01", "n:urtestoff"]);
+  assert.strictEqual(K.interaksjoner([m("Ibuprofen")], null).tilgjengelig, false);
+  assert.strictEqual(K.utenFnr("f. 01015012345 og 010150 12345, tlf 22334455"), "f. [fjernet] og [fjernet], tlf 22334455");
+  const l = K.tolkLinjer("Faste:\nMarevan 2,5 mg\n- Metoprolol 50 mg\n\nVed behov\nIbux 400 mg");
+  assert.deepStrictEqual(l.map((x) => x.type), ["fast", "fast", "behov"]);
+
+  const sfm = (pasient, navn) => ({ kilde: "sfm", pasient, hoppet: 0, antallIFane: navn.length, items: navn.map((n) => m(n)) });
+  const ov = (navn) => ({ kilde: "oversikt", pasient: "", hoppet: 0, antallIFane: null, items: navn.map((n) => m(n, "ukjent")) });
+  assert.ok(K.samle([{ liste: sfm("A", ["Warfarin"]) }, { liste: sfm("B", ["Zopiklon"]) }]).valg, "to pasienter gir valg");
+  const ulik = K.samle([{ liste: sfm("A", ["Warfarin", "Metoprolol"]) }, { liste: ov(["Zopiklon 5 mg", "Ibuprofen 400 mg"]), notat: "KOLS" }]);
+  assert.strictEqual(ulik.notat, "", "notat fra annen pasient tas ikke med");
+  const lik = K.samle([{ liste: sfm("A", ["Warfarin", "Metoprolol"]) }, { liste: ov(["Warfarin tablett 2,5 mg", "Metoprolol 50 mg"]), notat: "KOLS" }]);
+  assert.strictEqual(lik.notat, "KOLS");
+  assert.strictEqual(lik.varsler.length, 0);
+  assert.ok(K.samle([]).feil);
+}
+
+/* ---------- oppdiktede sider med samme oppbygning som PasientSky/SFM ---------- */
+const rad = (o) => `<div class="grid-lib-item lib-bg-active"><td></td><td class="hide-column"></td><td class="hide-column"></td><td class="hide-column"></td>
+<td>${o.varsel ? '<ba-ico-interaction><span class="icon-lib-interaction-severe-warning-unhandled"></span></ba-ico-interaction>' : ""}</td>
+<td><span class="ingredient">${o.navn}</span></td><td class="info-column"><p>${o.form}</p></td><td class="info-column"><p>${o.styrke}</p></td>
+<td class="info-column"><p>${o.bruk}</p></td><td class="info-column">${o.p ? '<div class="structured-dose">' + o.p.map((x) => `<div class="period">${x}</div>`).join("") + "</div>" : `<p>${o.dose}</p>`}</td>
+<td></td><td><p>01.12.2026</p></td><td></td><td></td><td></td><td></td><td></td><td class="dropdown"><a>Vis detaljer</a></td></div>`;
+const gruppe = (t, r) => `<div class="category-row-style"><span class="category-text-style">${t}</span></div><div>${r.map(rad).join("")}</div>`;
+const h = (t) => `<div><span class="header-content">${t}</span></div>`;
+// innerHTML ville fjernet <td> utenfor <tr>; Angular lager dem med createElement.
+const bygg = (html) => `<script>
+const d=new DOMParser().parseFromString(${JSON.stringify(html.replace(/<(\/?)td/g, "<$1x-td"))},"text/html");
+(function k(fra,til){for(const n of fra.childNodes){if(n.nodeType!==1){til.append(n.cloneNode());continue}
+const e=document.createElement(n.localName.replace("x-td","td"));for(const a of n.attributes)e.setAttribute(a.name,a.value);k(n,e);til.append(e)}})(d.body,document.body)</script>`;
+const sfmSide = (navn, faste) => "<!DOCTYPE html><body>" + bygg(`<app-main-header-patient><div class="patient-container"><span>Pasient: ${navn}</span><span>Multidoselege: X</span></div></app-main-header-patient>
+<sub-menu-drugs><ba-tab-button><div class="active"><a>Legemidler (${faste.length + 1})</a></div></ba-tab-button></sub-menu-drugs>
+<div class="table general-table"><div class="sticky first-sticky"><div></div><div class="hide-column"></div><div class="hide-column"></div><div class="hide-column"></div><div></div>
+${h("Legemiddel")}${h("Form")}${h("Styrke")}${h("Bruksområde")}<div><span><div class="header-content">Dosering</div><div class="structured-dose-header header-content"><div>M</div><div>F</div><div>E</div><div>K</div><div>N</div><div>D</div></div></span></div>
+${h("(Seponering)")}${h("Resept")}${h("Status")}${h("Utlevert")}${h("Ref.")}${h("Sist")}${h("Sign.")}<div></div></div>
+${gruppe("Fast", faste)}${gruppe("Behov", [{ navn: "Ibuprofen", form: "tab", styrke: "400 mg", bruk: "MOT SMERTER", dose: "1 tablett inntil 3 ganger daglig" }])}</div>`);
+const A = [
+  { navn: "Warfarin", form: "tab", styrke: "2,5 mg", bruk: "BLODFORTYNNENDE", p: [0, 0, 0, 2, 0, 0], varsel: true },
+  { navn: "Metoprolol", form: "depottab", styrke: "50 mg", bruk: "MOT HØYT BLODTRYKK", p: [1, 0, 0, 0, 0, 0] },
+  { navn: "Zopiklon", form: "tab", styrke: "7,5 mg", bruk: "FOR SØVN", dose: "1 tablett til natten" },
+  { navn: "Paracetamol, Kodein", form: "tab", styrke: "400 mg, 30 mg", bruk: "MOT SMERTER", dose: "2 tabletter morgen" }];
+const ehrSide = `<!DOCTYPE html><body><div class="patient-notes-wrapper"><div class="tab tab-clinic"><div class="patient-note"><textarea id="k"></textarea></div></div>
+<div class="tab tab-personal" style="display:none"><div class="patient-note"><textarea id="p"></textarea></div></div></div>
+<table class="table datagrid"><thead><tr><th>Legemiddel</th><th>Bruksområde</th><th>Dosering</th></tr></thead><tbody>
+${A.map((m) => `<tr class="datatablerow"><td>${m.navn} ${m.form} ${m.styrke}</td><td>${m.bruk}</td><td>${m.dose || "1"}</td></tr>`).join("")}</tbody></table>
+<script>k.value="KOLS. Hypertensjon. Kari Testesen 01015012345";p.value="HEMMELIG PRIVAT NOTAT"</script>`;
+
+async function nettleser() {
+  // Kopi av utvidelsen med de valgfrie tilgangene gitt på forhånd.
+  const ext = fs.mkdtempSync(path.join(os.tmpdir(), "flk-"));
+  for (const f of fs.readdirSync(ROT)) if (/\.(js|html|css)$/.test(f)) fs.copyFileSync(path.join(ROT, f), path.join(ext, f));
+  fs.cpSync(path.join(ROT, "icons"), path.join(ext, "icons"), { recursive: true });
+  const man = JSON.parse(fs.readFileSync(path.join(ROT, "manifest.json"), "utf8"));
+  const nye = ["https://client.pasientsky.forskrivning.no/*", "https://www.dmp.no/*"];
+  assert.ok(nye.every((x) => man.optional_host_permissions.includes(x) && !man.host_permissions.includes(x)), "tilgangen er valgfri");
+  man.host_permissions.push(...nye);
+  man.optional_host_permissions = man.optional_host_permissions.filter((x) => !nye.includes(x));
+  fs.writeFileSync(path.join(ext, "manifest.json"), JSON.stringify(man));
+  // Testfilen er liten: senk minstekravet til antall oppføringer.
+  const f = path.join(ext, "fest.js");
+  fs.writeFileSync(f, fs.readFileSync(f, "utf8").replace("min || 5000", "min || 1"));
+
+  const ctx = await chromium.launchPersistentContext(fs.mkdtempSync(path.join(os.tmpdir(), "flkp-")), {
+    channel: "chromium", headless: true, args: ["--disable-extensions-except=" + ext, "--load-extension=" + ext]
+  });
+  const feil = [];
+  try {
+    let bruker = "Kari Testesen", sendt = null, etag = "1", hentet = 0;
+    let festfil = zip(FESTXML("2026-12-23", "Økt blødningsrisiko"));
+    await ctx.route(/^https?:/, (r) => {
+      const u = new URL(r.request().url());
+      const html = (b) => r.fulfill({ contentType: "text/html; charset=utf-8", body: b });
+      if (u.host === "portal.pasientsky.no") return html(`<!DOCTYPE html><body><iframe src="https://psno-ehr-fe.svc.pasientsky.no/a.html" width="400" height="600"></iframe>
+        <iframe src="https://client.pasientsky.forskrivning.no/x" width="900" height="600"></iframe>
+        <div style="display:none"><iframe src="https://client.pasientsky.forskrivning.no/skjult"></iframe></div>`);
+      if (u.host === "psno-ehr-fe.svc.pasientsky.no") return html(ehrSide);
+      if (u.host === "client.pasientsky.forskrivning.no") return html(u.pathname === "/skjult" ? sfmSide("Skjult Annenpasient", A.slice(0, 2)) : sfmSide(bruker, bruker === "Kari Testesen" ? A : A.slice(1)));
+      if (u.host === "www.dmp.no") {
+        if (r.request().method() === "GET") hentet++;
+        return r.fulfill({ headers: { etag }, body: r.request().method() === "GET" ? festfil : "" });
+      }
+      if (u.host === "api.anthropic.com") {
+        sendt = r.request().postData();
+        return r.fulfill({ json: { stop_reason: "end_turn", content: [{ type: "text", text: JSON.stringify({
+          forslag: [{ legemidler: ["Zopiklon"], kategori: "Risikolegemiddel", alvorlighet: "høy", funn: "Fallfare <b>x</b>", begrunnelse: "Svimmel.", tiltak: "Zopiklon trappes ned pga. svimmelhet." },
+            { legemidler: ["Metoprolol"], kategori: "Kontroll/prøver", alvorlighet: "lav", funn: "Puls", begrunnelse: "", tiltak: "Puls kontrolleres." }],
+          mangler: ["eGFR"] }) }] } });
+      }
+      return r.abort();
+    });
+    const sw = ctx.serviceWorkers()[0] || await ctx.waitForEvent("serviceworker");
+    const id = new URL(sw.url()).host;
+    const ps = await ctx.newPage();
+    await ps.goto("https://portal.pasientsky.no/");
+    await ps.waitForTimeout(500);
+    const fane = await sw.evaluate(async () => (await chrome.tabs.query({ url: "https://portal.pasientsky.no/*" }))[0].id);
+    const p = await ctx.newPage();
+    p.on("pageerror", (e) => feil.push(String(e)));
+    await p.goto(`chrome-extension://${id}/lmg.html?fane=${fane}`);
+    await p.waitForSelector("#av:not([hidden])");
+    assert.ok(await p.isHidden("#alt"), "avslått som standard");
+    await sw.evaluate(() => chrome.storage.sync.set({ settings: { senderName: "Test Lege", lmgEnabled: true }, ai: { apiKey: "test", consent: true } }));
+    await p.waitForSelector("#alt:not([hidden])");
+
+    await p.click("#hent");
+    await p.waitForSelector(".med");
+    assert.strictEqual(await p.locator(".med").count(), 5);
+    assert.match(await p.textContent("#pasient"), /Kari Testesen – 5 legemidler/);
+    const t = await p.textContent("#meds");
+    assert.match(t, /Warfarin tab 2,5 mgK: 2 · BLODFORTYNNENDEForskrivningsmodulen varsler/);
+    assert.deepStrictEqual(await p.locator(".med select").evaluateAll((s) => s.map((x) => x.value)), ["fast", "fast", "fast", "fast", "behov"]);
+    assert.strictEqual(await p.locator("#hentVarsler .boks").count(), 0, await p.textContent("#hentVarsler"));
+    assert.match(await p.inputValue("#sykdommer"), /^KOLS/);
+    assert.ok(!(await p.content()).includes("HEMMELIG"));
+    assert.match(await p.textContent("#ix"), /Bør unngåsWarfarin \+ Ibuprofen/);
+    assert.strictEqual(hentet, 1);
+    assert.match(await p.textContent("#krav"), /Vurdering av behov; Hvem som er konsultert; Iverksatte tiltak/);
+
+    await p.fill("#plager", "svimmel");
+    await p.click("#ki");
+    await p.waitForSelector("#tiltak .kort");
+    assert.ok(!/Testesen|Kari|01015012345|HEMMELIG|Skjult/.test(sendt), "navn, fnr og privat notat sendes ikke");
+    assert.ok(/KOLS/.test(sendt) && /Warfarin/.test(sendt) && /ødningsrisiko/.test(sendt));
+    assert.strictEqual(await p.locator("#tiltak b").count(), 2, "HTML fra modellen tolkes ikke");
+    assert.ok(!(await p.inputValue("#notat")).includes("Zopiklon"), "forslag er ikke med før legen velger");
+
+    await p.locator("#tiltak select").first().selectOption("utfores");
+    await p.fill("#behov", "Svimmel, 5 legemidler.");
+    await p.check('#konsultert input[value="pasienten"]');
+    await p.check("#samstemt");
+    await p.locator("#ix input").check();
+    await p.fill("#oppfolging", "BT om 4 uker");
+    const n = await p.inputValue("#notat");
+    for (const x of ["Behov: Svimmel, 5 legemidler.", "Konsultert: pasienten", "samstemt", "1. Zopiklon trappes ned", "Warfarin + Ibuprofen: Økt blødningsrisiko", "Ansvarlig: Test Lege", "FEST interaksjonsdata (2026-12-23)"]) assert.ok(n.includes(x), x + "\n" + n);
+    assert.ok(!n.includes("Puls") && !n.includes("Testesen"));
+    assert.ok(!/Mangler for/.test(await p.textContent("#krav")));
+    await p.click("#kopier");
+    await p.waitForSelector("#kopiStatus .ok");
+    assert.strictEqual(await p.locator("#kopiStatus .feil").count(), 0);
+    if (process.env.BILDE) { await p.setViewportSize({ width: 400, height: 900 }); await p.screenshot({ path: process.env.BILDE, fullPage: true }); }
+    console.log("\n" + n + "\n");
+
+    // Ny pasient i PasientSky: varsel ved kopiering, og alt tømmes ved ny henting.
+    bruker = "Ola Prøvesen";
+    await ps.reload(); await ps.waitForTimeout(500);
+    await p.click("#kopier");
+    await p.waitForSelector("#kopiStatus .feil");
+    assert.match(await p.textContent("#kopiStatus"), /PasientSky viser nå Ola Prøvesen/);
+    await p.click("#hent");
+    await p.waitForFunction(() => document.querySelector("#pasient").textContent.startsWith("Ola"));
+    assert.strictEqual(await p.inputValue("#behov"), "");
+    assert.strictEqual(await p.locator("#tiltak .kort").count(), 0);
+    const lagret = JSON.stringify(await sw.evaluate(async () => [await chrome.storage.local.get(null), await chrome.storage.sync.get(null)]));
+    assert.ok(!/Warfarin|KOLS|Testesen/.test(lagret), "ingen pasientopplysninger lagres");
+
+    // FEST: samme utgave lastes ikke ned igjen, ny utgave tas i bruk av seg selv,
+    // og en ødelagt fil erstatter aldri den gamle.
+    const pafall = async () => {
+      await p.evaluate(async () => {
+        const c = await caches.open("flk-fest-v1"), n = "https://www.dmp.no/flk-utdrag";
+        const d = await (await c.match(n)).json(); d.sjekket = 0;
+        await c.put(n, new Response(JSON.stringify(d)));
+      });
+      await p.reload(); await p.waitForTimeout(700);
+      await p.click("#limInn summary"); await p.fill("#limTekst", "Marevan 2,5 mg\nIbuprofen tab 400 mg"); await p.click("#limLegg");
+      return p.textContent("#ix");
+    };
+    assert.match(await pafall(), /2026-12-23/);
+    assert.strictEqual(hentet, 1);
+    etag = "2"; festfil = zip(FESTXML("2027-01-15", "Ny tekst fra DMP"));
+    assert.match(await pafall(), /2027-01-15[\s\S]*Ny tekst fra DMP/);
+    assert.strictEqual(hentet, 2);
+    etag = "3"; festfil = Buffer.from("ikke en zip");
+    assert.match(await pafall(), /2027-01-15[\s\S]*Ny tekst fra DMP/);
+    assert.match(await p.textContent("#festStatus"), /Klarte ikke å oppdatere[\s\S]*2027-01-15/);
+    assert.deepStrictEqual(feil, []);
+  } finally { await ctx.close(); }
+}
+
+logikk().then(() => { console.log("Logikk: bestått"); return nettleser(); }).then(() => console.log("Nettleser: bestått"), (e) => { console.error(e); process.exit(1); });

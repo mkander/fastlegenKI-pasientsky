@@ -30,5 +30,11 @@
   $("learnHnOut").addEventListener("click", () => send("startHnOutLearn"));
   $("learnHnReply").addEventListener("click", () => send("startHnReplyLearn"));
   $("learnHnRx").addEventListener("click", () => send("startHnRxLearn"));
+  // Vises bare når funksjonen er slått på. Vinduet hentes på forhånd, fordi
+  // sidePanel.open må kalles direkte i klikket.
+  chrome.storage.sync.get("settings", ({ settings }) => { $("lmg").hidden = !(settings && settings.lmgEnabled); });
+  let vindu = null;
+  chrome.windows.getCurrent((w) => { vindu = w.id; });
+  $("lmg").addEventListener("click", () => { chrome.sidePanel.open({ windowId: vindu }).then(() => window.close()); });
   $("opts").addEventListener("click", (e) => { e.preventDefault(); chrome.runtime.openOptionsPage(); });
 })();

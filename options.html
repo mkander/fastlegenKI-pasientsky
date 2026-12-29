@@ -74,6 +74,17 @@
     </div>
   </div>
 
+  <h2>Legemiddelgjennomgang</h2>
+  <p class="hint">Et sidepanel som henter legemiddellisten og Klinikk notat fra PasientSky, slår opp interaksjoner i FEST, ber Claude om forslag og lager journalnotat for takst 2ld. Åpnes fra popupen eller med <code>Alt+L</code>.</p>
+  <div class="privacy">
+    <p><b>Dette skjer med opplysningene:</b> Journalen leses bare når du trykker «Hent fra journalen», og ingenting lagres. Når du trykker «Få forslag fra Claude», sendes legemidlene, alder, kjønn, prøvesvar, Klinikk notat, plager og mål til Anthropic. Pasientnavnet sendes ikke, og fødselsnummer fjernes. Interaksjonsdata (FEST) hentes automatisk fra dmp.no og slås opp lokalt.</p>
+    <p>Forslagene er beslutningsstøtte og kan være feil eller ufullstendige. Du vurderer hvert forslag selv.</p>
+    <div class="row">
+      <input type="checkbox" id="lmgEnabled" />
+      <label for="lmgEnabled" style="margin:0;">Jeg har lest dette og vil bruke legemiddelgjennomgang</label>
+    </div>
+  </div>
+
   <h2>Hurtigknapper</h2>
   <p class="hint">Vises ved svar-/tekstfeltet i PasientSky. <b>Mal</b> settes inn umiddelbart (emne/tekst/journalnotat slik du har skrevet dem). <b>KI-stikkord</b> sendes til Claude og genereres med variasjon. Knapper uten <b>undermeny</b> vises direkte på linjen i rekkefølgen under; knapper med samme undermeny samles i én nedtrekksknapp (åpnes ved hover eller klikk), sortert alfabetisk. Ikonet velges automatisk ut fra etiketten og teksten – skriv inn et eget ikon (f.eks. ⭐) for å overstyre. Journalnotatet legges på utklippstavlen. Visningene gjelder både PasientSky og eKontakt (Helsenorge): «Svar» brukes ved svar, «Utgående» ved ny melding.</p>
   <div id="qbList"></div>

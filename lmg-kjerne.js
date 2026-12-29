@@ -1,0 +1,217 @@
+/* lmg-kjerne.js — ren logikk for legemiddelgjennomgang, uten sidetilgang:
+ * samle det rammene leverte, slå opp interaksjoner i FEST-utdraget, sjekke
+ * kravene til takst 2ld og bygge journalnotatet. Brukes av lmg.js og testene. */
+(function (root) {
+  "use strict";
+  const clean = (s) => String(s || "").replace(/\s+/g, " ").trim();
+  const norm = (s) => clean(s).toLowerCase();
+
+  /* ---------- samle resultatet fra rammene ---------- */
+  const forste = (navn) => (norm(navn).match(/[a-zæøåäöü]{4,}/) || [""])[0];
+
+  // resultater: [{ liste, notat }] fra lmg-les.js, én per ramme.
+  // Finnes flere ulike lister eller notater, er kanskje flere journaler åpne.
+  // Da returneres { valg } eller { feil } i stedet for å gjette.
+  function samle(resultater, valgt) {
+    const r = (resultater || []).filter(Boolean);
+    const unik = (arr) => arr.filter((x, i) => arr.findIndex((y) => JSON.stringify(y) === JSON.stringify(x)) === i);
+    const sfm = unik(r.map((x) => x.liste).filter((l) => l && l.kilde === "sfm"));
+    const ov = unik(r.map((x) => x.liste).filter((l) => l && l.kilde === "oversikt"));
+    const notater = unik(r.map((x) => x.notat).filter(Boolean));
+    if (!sfm.length && !ov.length && !notater.length) return { feil: "Fant verken legemiddelliste eller Klinikk notat. Åpne pasientens journal i PasientSky-fanen og prøv igjen." };
+
+    const lister = sfm.length ? sfm : ov;
+    if (lister.length > 1 && valgt == null) {
+      return { valg: lister.map((l, i) => ({ i, tekst: (l.pasient || "Ukjent navn") + " – " + l.items.length + " legemidler" })) };
+    }
+    const liste = lister.length ? lister[valgt || 0] : null;
+    const varsler = [];
+    let notat = notater.length === 1 ? notater[0] : "";
+    if (notater.length > 1) varsler.push("Flere Klinikk notat er åpne. Ingen av dem er hentet. Lukk de andre journalene, eller lim inn selv.");
+    if (lister.length > 1 && notat) {
+      notat = "";
+      varsler.push("Flere journaler er åpne, så Klinikk notat er ikke hentet.");
+    }
+    if (liste) {
+      if (liste.hoppet) varsler.push(liste.hoppet + " rad(er) kunne ikke leses. Sammenlign med listen i PasientSky.");
+      if (liste.antallIFane != null && liste.antallIFane !== liste.items.length) {
+        varsler.push("Fanen i forskrivningsmodulen viser " + liste.antallIFane + ", men " + liste.items.length + " ble hentet. Sammenlign listene.");
+      }
+      if (liste.kilde === "oversikt") varsler.push("Hentet fra oversikten ved Klinikk notat, som ikke viser hva som er fast. Velg type for hvert legemiddel, eller åpne forskrivningsmodulen og hent på nytt.");
+      // Notatet står uten pasientnavn. Legemiddeloversikten i samme ramme
+      // sammenlignes derfor med SFM-listen for å oppdage to ulike pasienter.
+      if (liste.kilde === "sfm" && notat) {
+        const ovN = r.filter((x) => x.notat && x.liste).map((x) => x.liste)[0];
+        if (ovN) {
+          const kjent = new Set(liste.items.map((m) => forste(m.navn)));
+          const treff = ovN.items.filter((m) => kjent.has(forste(m.navn))).length;
+          if (treff < ovN.items.length / 2) {
+            notat = "";
+            varsler.push("Forskrivningsmodulen og journalen ser ut til å vise ulike pasienter. Klinikk notat er ikke hentet.");
+          }
+        } else varsler.push("Kontroller at Klinikk notat hører til samme pasient.");
+      }
+    } else varsler.push("Fant ikke legemiddellisten. Bare Klinikk notat er hentet.");
+    return { liste, notat, varsler };
+  }
+
+  /* ---------- innlimt tekst: én linje per legemiddel ---------- */
+  function tolkLinjer(t) {
+    let type = "ukjent";
+    const out = [];
+    for (const raw of String(t || "").split(/\r?\n/)) {
+      const l = clean(raw.replace(/^[\s•*\-–]+/, ""));
+      if (!l) continue;
+      const hode = /^(faste?|ved behov|behov|kur(er)?)( (medisiner|legemidler))?:?$/i.exec(l);
+      if (hode) { type = /^fast/i.test(l) ? "fast" : /behov/i.test(l) ? "behov" : "kur"; continue; }
+      out.push({ navn: l, form: "", styrke: "", bruk: "", dose: "", type, aktiv: true, sfmVarsel: false });
+    }
+    return out;
+  }
+
+  // Fjern fødselsnummer (11 sifre, ev. med mellomrom) før noe sendes.
+  const utenFnr = (s) => String(s || "").replace(/(^|\D)\d{6}[ .-]?\d{5}(?!\d)/g, "$1[fjernet]");
+
+  /* ---------- interaksjoner (FEST, se fest.js) ----------
+   * g: 1 bør unngås, 2 forholdsregler bør tas, 3 ingen tiltak nødvendig. */
+
+  const SALT = /(natrium|kalium|kalsium|magnesium|hydroklorid|dihydroklorid|hydrobromid|suksinat|tartrat|maleat|mesilat|besilat|fumarat|fosfat|sulfat|acetat|sitrat)$/;
+
+  // SFM viser «Paracetamol, Kodein» eller «Preparat (Stoff, Stoff)», med form og
+  // styrke i egne kolonner. FEST skriver «paracetamol/kodein tab 400 mg/30 mg».
+  function finnAtc(m, data) {
+    const navn = norm(m.navn);
+    const form = norm(m.form);
+    const styrke = norm(m.styrke).replace(/, (?=\d)/g, "/");
+    const par = /^([^(]+?)\s*\((.+)\)$/.exec(navn);
+    const stoffer = (par ? par[2] : navn).split(/\s*[,/]\s*(?!\d)|\s+og\s+/).map(clean).filter(Boolean);
+    const kand = [];
+    if (par) kand.push(par[1]);
+    kand.push(stoffer.join("/"), stoffer.slice().reverse().join("/"), navn);
+    const P = data.produkter;
+    const med = (f) => Array.from(new Set(P.filter(f).map((p) => p[1])));
+    // Flere enn fire mulige koder betyr at navnet er for vagt til å slås opp.
+    const ok = (l) => l.length > 0 && l.length <= 4;
+
+    let atc = [];
+    const prov = (l) => { if (!atc.length && ok(l)) atc = l; };
+    for (const k of kand) {
+      const hel = [k, form, styrke].filter(Boolean).join(" ");
+      prov(med((p) => p[0] === hel));
+      if (form) prov(med((p) => p[0].startsWith(k + " " + form + " ")));
+    }
+    for (const k of kand) {
+      prov(med((p) => p[0].startsWith(k + " ")));
+    }
+    // Saltnavn: «levotyroksin» og «levotyroksinnatrium» er samme virkestoff.
+    for (const k of kand) {
+      const uten = k.replace(SALT, "");
+      if (uten.length > 5 && !/[ /]/.test(uten)) prov(med((p) => p[0].split(" ")[0].replace(SALT, "") === uten));
+    }
+    // Innlimt linje: dropp ord bakfra til noe passer.
+    for (const k of kand) {
+      const ord = k.split(" ");
+      for (let n = ord.length - 1; n > 0 && !atc.length; n--) {
+        const start = ord.slice(0, n).join(" ") + " ";
+        if (start.length > 4) prov(med((p) => p[0].startsWith(start)));
+      }
+    }
+    // Kombinasjon FEST ikke har som ett produkt: alle delene må være kjent.
+    if (!atc.length && stoffer.length > 1) {
+      const deler = stoffer.map((x) => med((p) => p[0].startsWith(x + " ")));
+      if (deler.every(ok)) atc = Array.from(new Set(deler.flat()));
+    }
+    return { atc, koder: atc.concat(stoffer.map((x) => "n:" + x)) };
+  }
+
+  function interaksjoner(meds, data) {
+    if (!data || !data.regler) return { tilgjengelig: false, funn: [], ikkeSjekket: meds.map((m) => m.navn), ikkeVurdert: [] };
+    const iv = new Set(data.ikkeVurdert || []);
+    const opp = meds.map((m) => ({ m, r: finnAtc(m, data) }));
+    const kjent = opp.filter((o) => o.r.atc.length);
+    const ikkeSjekket = opp.filter((o) => !o.r.atc.length).map((o) => o.m.navn);
+    const ikkeVurdert = kjent.filter((o) => o.r.atc.every((a) => iv.has(a))).map((o) => o.m.navn);
+    // Hvilke legemidler treffer hver side av hver regel? Listene i FEST er
+    // komplette på alle ATC-nivåer, så kodene sammenlignes nøyaktig.
+    const funn = [];
+    const sett = new Set();
+    for (const g of data.regler) {
+      const A = new Set(g.a), B = new Set(g.b);
+      const a = kjent.filter((o) => o.r.koder.some((x) => A.has(x)));
+      if (!a.length) continue;
+      const b = kjent.filter((o) => o.r.koder.some((x) => B.has(x)));
+      for (const x of a) {
+        for (const y of b) {
+          if (x === y) continue;
+          const i = meds.indexOf(x.m), j = meds.indexOf(y.m);
+          const id = Math.min(i, j) + "|" + Math.max(i, j) + "|" + g.k + "|" + g.h;
+          if (sett.has(id)) continue;
+          sett.add(id);
+          funn.push({ a: x.m.navn, b: y.m.navn, grad: g.g, konsekvens: g.k, handtering: g.h, situasjon: g.s });
+        }
+      }
+    }
+    funn.sort((x, y) => (x.grad || 9) - (y.grad || 9));
+    return { tilgjengelig: true, dato: data.dato, funn, ikkeSjekket, ikkeVurdert };
+  }
+
+  /* ---------- krav og takst ---------- */
+  function krav(s) {
+    const mangler = [];
+    if (!clean(s.behov)) mangler.push("Vurdering av behov");
+    if (!s.konsultert.length) mangler.push("Hvem som er konsultert");
+    const utfores = s.tiltak.filter((t) => t.valg === "utfores");
+    if (!utfores.length && !s.ingenTiltak) mangler.push("Iverksatte tiltak (eller kryss av for at ingen endring er nødvendig)");
+    const varsler = [];
+    const faste = s.meds.filter((m) => m.type === "fast").length;
+    const ukjent = s.meds.filter((m) => m.type === "ukjent").length;
+    if (faste < 4) varsler.push("Takst 2ld krever minst 4 legemidler i langvarig behandling. " + faste + " er merket som faste" + (ukjent ? ", " + ukjent + " mangler type" : "") + ".");
+    if (utfores.length && s.ingenTiltak) varsler.push("Du har både valgt tiltak og krysset av for at ingen endring er nødvendig.");
+    const uvalgt = s.tiltak.filter((t) => !t.valg).length;
+    if (uvalgt) varsler.push(uvalgt + " forslag er ikke tatt stilling til. De blir ikke med i notatet.");
+    if (!s.samstemt) varsler.push("Legemiddellisten er ikke merket som samstemt.");
+    return { mangler, varsler };
+  }
+
+  /* ---------- journalnotat ----------
+   * Bygges bare av det legen har fylt ut eller valgt. Tomme felt utelates. */
+  function notat(s) {
+    const L = [];
+    const linje = (n, v) => { if (clean(v)) L.push(n + ": " + clean(v)); };
+    L.push("Legemiddelgjennomgang (LMG)");
+    linje("Behov", s.behov);
+    const antall = (t) => s.meds.filter((m) => m.type === t).length;
+    linje("Gjennomført", s.sted);
+    linje("Konsultert", s.konsultert.join(", "));
+    const g = [];
+    if (s.meds.length) {
+      const d = [["fast", "faste"], ["behov", "ved behov"], ["kur", "kur"], ["ukjent", "uten angitt type"]]
+        .filter(([k]) => antall(k)).map(([k, n]) => antall(k) + " " + n);
+      g.push(s.meds.length + " legemidler (" + d.join(", ") + ")");
+    }
+    if (s.samstemt) g.push("legemiddellisten er samstemt");
+    if (clean(s.blodtrykk)) g.push("BT " + clean(s.blodtrykk));
+    if (clean(s.egfr)) g.push("eGFR " + clean(s.egfr));
+    if (clean(s.prover)) g.push(clean(s.prover));
+    linje("Grunnlag", g.join(", "));
+    linje("Aktuelle plager", s.plager);
+    linje("Vurdert", s.vurdert.join(", "));
+    linje("Pasientens mål", s.maal);
+    linje("Beslutningsstøtte", s.stotte.join(", "));
+    const ix = s.interaksjoner.filter((i) => i.med);
+    if (ix.length) { L.push("Interaksjoner:"); ix.forEach((i) => L.push("- " + clean(i.tekst))); }
+    const utf = s.tiltak.filter((t) => t.valg === "utfores" && clean(t.tekst));
+    if (utf.length) { L.push("Tiltak (prioritert):"); utf.forEach((t, i) => L.push(i + 1 + ". " + clean(t.tekst))); }
+    else if (s.ingenTiltak) L.push("Tiltak: Ingen endring nødvendig etter gjennomgangen.");
+    const sen = s.tiltak.filter((t) => t.valg === "senere" && clean(t.tekst));
+    if (sen.length) { L.push("Vurderes senere:"); sen.forEach((t) => L.push("- " + clean(t.tekst))); }
+    linje("Oppfølging", s.oppfolging);
+    linje("Ansvarlig", s.ansvarlig);
+    if (s.listeOppdatert) L.push("Oppdatert legemiddelliste er gitt til pasienten og andre som trenger den.");
+    return L.join("\n");
+  }
+
+  const api = { samle, tolkLinjer, utenFnr, finnAtc, interaksjoner, krav, notat };
+  if (typeof module !== "undefined" && module.exports) module.exports = api;
+  else root.LMG = api;
+})(typeof window !== "undefined" ? window : globalThis);
