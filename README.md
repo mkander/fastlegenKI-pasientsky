@@ -145,15 +145,25 @@ ligger innebygd i `background.js`.
 Slås på under Innstillinger → **Legemiddelgjennomgang**. Åpnes som sidepanel
 fra popupen eller med `Alt+L`.
 
-1. **Hent fra journalen** leser legemiddellisten i forskrivningsmodulen (SFM,
+Korteste vei: `Alt+L`, **Hent og vurder**, `1`/`2`/`3` for hvert forslag, ett
+klikk for hvordan gjennomgangen er gjort, ett for å bekrefte, og `Ctrl+Enter`
+for å kopiere. Med «Hent og vurder automatisk» i innstillingene (fra 1.15.0, av
+som standard) starter `Alt+L` alt, også for neste pasient når panelet er åpent.
+
+1. **Hent og vurder** henter fra journalen og spør Claude i samme steg. Klinikk
+   notat sendes da uten at legen har sett over det; **Bare hent** sender ingenting.
+   Hentingen leser legemiddellisten i forskrivningsmodulen (SFM,
    `client.pasientsky.forskrivning.no`) med fast/behov/kur, og Klinikk notat i
    PasientSky. Er SFM ikke åpen, brukes oversikten ved siden av Klinikk notat;
    da må type velges for hånd. Fanen ved siden av Klinikk notat leses aldri.
-   Legemidler kan også limes inn.
+   Legemidler kan også limes inn. Alder og kjønn leses fra pasientlinjen øverst i
+   PasientSky, og brukes bare når navnet er det samme som i SFM.
 2. **Interaksjoner** slås opp lokalt i FEST. Legemidler som ikke gjenkjennes,
-   vises som «Ikke sjekket».
-3. **Få forslag fra Claude** gir forslag legen må ta stilling til ett for ett.
-4. **Journalnotatet** bygges bare av det legen har fylt ut eller valgt, og
+   vises som «Ikke sjekket». «Bør unngås» er krysset av for notatet på forhånd.
+3. **Claude** gir forslag legen må ta stilling til ett for ett. Oppfølging fylles
+   ut fra forslagene som utføres. Claude foreslår også teksten om behov, men den
+   kommer ikke i notatet før legen bekrefter eller retter den.
+4. **Journalnotatet** bygges av det legen har fylt ut, valgt eller latt stå, og
    kopieres til utklippstavlen. Panelet varsler når behov, konsulterte eller
    tiltak mangler (kravene til takst 2ld).
 

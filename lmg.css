@@ -1,5 +1,5 @@
 /* lmg.css — sidepanelet for legemiddelgjennomgang */
-body { font: 13px/1.45 Roboto, "Segoe UI", system-ui, sans-serif; color: #1a1a1a; margin: 0; padding: 0 14px 30px; background: #fff; }
+body { font: 13px/1.45 Roboto, "Segoe UI", system-ui, sans-serif; color: #1a1a1a; margin: 0; padding: 0 14px; background: #fff; }
 header { display: flex; justify-content: space-between; align-items: center; position: sticky; top: 0; background: #fff; padding: 10px 0; z-index: 2; border-bottom: 1px solid #e2e6ee; }
 h1 { font-size: 16px; color: #0052e6; margin: 0; }
 h2 { font-size: 14px; margin: 20px 0 8px; }
@@ -30,9 +30,25 @@ legend { font-weight: 600; padding: 0; }
 .med button { margin: 0; padding: 4px 8px; }
 .kort { border: 1px solid #cfd6e4; border-radius: 6px; padding: 9px 10px; margin: 8px 0; }
 .kort p { margin: 4px 0; }
-.kort .valgrad { display: grid; grid-template-columns: 1fr auto auto auto; gap: 6px; align-items: center; }
+.kort .valgrad { display: flex; gap: 6px; align-items: center; margin-top: 6px; }
+.valgrad .valgknapp { flex: 1; }
+.valgrad .flytt { padding: 5px 7px; }
 .kort .valgrad button { margin: 0; padding: 5px 8px; }
-.kort select { margin: 0; }
+button[aria-pressed="true"] { background: #0052e6; color: #fff; border-color: #0052e6; }
+.kort.naa { border-color: #0052e6; box-shadow: 0 0 0 1px #0052e6; }
+.kort:focus { outline: none; }
+.kort.valgt .funn, .kort.nei textarea { display: none; }
+.kort.nei { opacity: .7; }
+.knapper { display: flex; flex-wrap: wrap; gap: 0 8px; }
+details { margin: 8px 0; }
+summary { cursor: pointer; font-weight: 600; padding: 3px 0; }
+#konsultert { display: flex; flex-wrap: wrap; gap: 0 14px; }
+.bekreft { border: 1px solid #cfd6e4; border-radius: 6px; padding: 8px 10px; margin: 10px 0; }
+kbd { border: 1px solid #b9c2d3; border-radius: 4px; padding: 0 5px; background: #f4f6fb; font: inherit; }
+footer { position: sticky; bottom: 0; background: #fff; border-top: 1px solid #e2e6ee; padding: 6px 0; margin-top: 14px; }
+.bunn { display: flex; gap: 10px; align-items: center; justify-content: space-between; }
+.bunn button { flex: none; }
+#gjenstar { font-size: 12px; color: #4a5362; }
 .grad { font-weight: 600; }
 .g1 { color: #b3261e; } .g2 { color: #8a5200; } .g3 { color: #4a5362; }
 #notat { font-family: ui-monospace, Consolas, monospace; font-size: 12px; background: #fbfcfe; }

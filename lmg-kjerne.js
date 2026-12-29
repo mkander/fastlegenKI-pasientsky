@@ -9,7 +9,15 @@
   /* ---------- samle resultatet fra rammene ---------- */
   const forste = (navn) => (norm(navn).match(/[a-zæøåäöü]{4,}/) || [""])[0];
 
-  // resultater: [{ liste, notat }] fra lmg-les.js, én per ramme.
+  // Samme person selv om rekkefølge, komma eller mellomnavn er ulikt?
+  function sammeNavn(a, b) {
+    const ord = (s) => norm(s).split(/[^\p{L}]+/u).filter((x) => x.length > 1);
+    let x = ord(a), y = ord(b);
+    if (x.length > y.length) [x, y] = [y, x];
+    return x.length > 0 && (x.length > 1 || y.length === 1) && x.every((o) => y.includes(o));
+  }
+
+  // resultater: [{ liste, notat, hode }] fra lmg-les.js, én per ramme.
   // Finnes flere ulike lister eller notater, er kanskje flere journaler åpne.
   // Da returneres { valg } eller { feil } i stedet for å gjette.
   function samle(resultater, valgt) {
@@ -52,7 +60,18 @@
         } else varsler.push("Kontroller at Klinikk notat hører til samme pasient.");
       }
     } else varsler.push("Fant ikke legemiddellisten. Bare Klinikk notat er hentet.");
-    return { liste, notat, varsler };
+
+    // Pasientlinjen øverst i PasientSky gir navn, alder og kjønn. De brukes bare
+    // når navnet er det samme som i forskrivningsmodulen.
+    const hoder = unik(r.map((x) => x.hode).filter(Boolean));
+    let hode = hoder.length === 1 ? hoder[0] : null;
+    const navn = (liste && liste.pasient) || "";
+    if (hode && navn && !sammeNavn(hode.navn, navn)) {
+      varsler.push("PasientSky viser " + hode.navn + ", men forskrivningsmodulen viser " + navn + ". Alder, kjønn og Klinikk notat er ikke hentet.");
+      hode = null;
+      notat = "";
+    }
+    return { liste, notat, varsler, pasient: navn || (hode ? hode.navn : ""), alder: hode ? hode.alder : "", kjonn: hode ? hode.kjonn : "" };
   }
 
   /* ---------- innlimt tekst: én linje per legemiddel ---------- */
@@ -174,7 +193,7 @@
   }
 
   /* ---------- journalnotat ----------
-   * Bygges bare av det legen har fylt ut eller valgt. Tomme felt utelates. */
+   * Bygges av det legen har fylt ut, valgt eller latt stå. Tomme felt utelates. */
   function notat(s) {
     const L = [];
     const linje = (n, v) => { if (clean(v)) L.push(n + ": " + clean(v)); };
@@ -211,7 +230,7 @@
     return L.join("\n");
   }
 
-  const api = { samle, tolkLinjer, utenFnr, finnAtc, interaksjoner, krav, notat };
+  const api = { samle, sammeNavn, tolkLinjer, utenFnr, finnAtc, interaksjoner, krav, notat };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.LMG = api;
 })(typeof window !== "undefined" ? window : globalThis);

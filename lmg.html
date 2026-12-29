@@ -15,8 +15,11 @@
   </div>
   <main id="alt" hidden>
     <section>
-      <h2>1. Legemidler</h2>
-      <button id="hent" type="button">Hent fra journalen</button>
+      <div class="knapper">
+        <button id="hentVurder" type="button">Hent og vurder</button>
+        <button id="hent" class="lett" type="button">Bare hent</button>
+      </div>
+      <p class="hint">«Hent og vurder» leser journalen og sender legemidler, alder, kjønn og Klinikk notat til Claude. Pasientnavn og fødselsnummer fjernes, men andre navn i notatet blir med. Velg «Bare hent» for å se over først.</p>
       <div id="tilgang" class="boks" hidden>
         <p>Gi tilgang til forskrivningsmodulen (forskrivning.no) for å hente hele legemiddellisten, og til dmp.no for å hente og oppdatere interaksjonsdata.</p>
         <button id="giTilgang" class="lett" type="button">Gi tilgang</button>
@@ -24,65 +27,76 @@
       <div id="valg"></div>
       <p id="pasient" class="pasient" hidden></p>
       <div id="hentVarsler"></div>
-      <div id="meds"></div>
-      <details id="limInn">
-        <summary>Lim inn eller skriv legemidler</summary>
-        <textarea id="limTekst" rows="4" placeholder="Ett legemiddel per linje. Linjene «Faste», «Ved behov» og «Kur» setter type for dem under."></textarea>
-        <button id="limLegg" class="lett" type="button">Legg til</button>
+      <details id="medDel" open>
+        <summary id="medTittel">Legemidler</summary>
+        <button id="alleFaste" class="lett" type="button" hidden>Sett resten som faste</button>
+        <div id="meds"></div>
+        <details id="limInn">
+          <summary>Lim inn eller skriv legemidler</summary>
+          <textarea id="limTekst" rows="4" aria-label="Legemidler" placeholder="Ett legemiddel per linje. Linjene «Faste», «Ved behov» og «Kur» setter type for dem under."></textarea>
+          <button id="limLegg" class="lett" type="button">Legg til</button>
+        </details>
+      </details>
+      <details id="pasDel">
+        <summary id="pasTittel">Pasientopplysninger</summary>
+        <div class="to">
+          <label>Alder <input id="alder" inputmode="numeric" /></label>
+          <label>Kjønn <select id="kjonn"><option value="">Velg</option><option>Kvinne</option><option>Mann</option></select></label>
+          <label>Blodtrykk <input id="blodtrykk" placeholder="f.eks. 128/76" /></label>
+          <label>eGFR <input id="egfr" /></label>
+        </div>
+        <label>Andre prøvesvar <input id="prover" placeholder="f.eks. K 4,4, HbA1c 52" /></label>
+        <label>Aktuelle plager <textarea id="plager" rows="2" placeholder="f.eks. svimmel, ett fall siste 3 mnd."></textarea></label>
+        <label>Pasientens mål <input id="maal" /></label>
+        <label>Sykdommer (Klinikk notat) <textarea id="sykdommer" rows="3"></textarea></label>
+        <button id="ki" type="button">Få forslag fra Claude</button>
       </details>
     </section>
 
     <section>
-      <h2>2. Pasientopplysninger</h2>
-      <div class="to">
-        <label>Alder <input id="alder" inputmode="numeric" /></label>
-        <label>Kjønn <select id="kjonn"><option value="">Velg</option><option>Kvinne</option><option>Mann</option></select></label>
-        <label>Blodtrykk <input id="blodtrykk" placeholder="f.eks. 128/76" /></label>
-        <label>eGFR <input id="egfr" /></label>
-      </div>
-      <label>Andre prøvesvar <input id="prover" placeholder="f.eks. K 4,4, HbA1c 52" /></label>
-      <label>Sykdommer (Klinikk notat) <textarea id="sykdommer" rows="3"></textarea></label>
-      <label>Aktuelle plager <textarea id="plager" rows="2" placeholder="f.eks. svimmel, ett fall siste 3 mnd."></textarea></label>
-      <label>Pasientens mål <input id="maal" /></label>
+      <h2>Forslag og tiltak</h2>
+      <div id="kiStatus" role="status"></div>
+      <p id="tastHint" class="hint" hidden>Tast <kbd>1</kbd> utføres, <kbd>2</kbd> senere eller <kbd>3</kbd> nei for det markerte forslaget.</p>
+      <div id="tiltak"></div>
+      <button id="nyttTiltak" class="lett" type="button">+ Eget tiltak</button>
+      <label class="kryss"><input type="checkbox" id="ingenTiltak" /> Ingen endring nødvendig</label>
     </section>
 
     <section>
-      <h2>3. Gjennomføring</h2>
-      <label>Vurdering av behov <span class="krav">krav</span> <textarea id="behov" rows="2" placeholder="Hvorfor er gjennomgangen medisinsk nødvendig?"></textarea></label>
-      <label>Hvor og hvordan <input id="sted" placeholder="f.eks. på legekontoret med pasienten til stede" /></label>
-      <fieldset id="konsultert"><legend>Konsultert <span class="krav">krav</span></legend></fieldset>
-      <input id="konsultertAnnet" placeholder="Andre" aria-label="Andre som er konsultert" />
-      <fieldset id="vurdert"><legend>Jeg har vurdert</legend></fieldset>
-      <label class="kryss" style="margin-top:14px"><input type="checkbox" id="samstemt" /> Legemiddellisten er samstemt</label>
-    </section>
-
-    <section>
-      <h2>4. Interaksjoner</h2>
+      <h2>Interaksjoner</h2>
       <div id="festStatus" role="status"></div>
       <div id="ix"></div>
     </section>
 
     <section>
-      <h2>5. Forslag og tiltak</h2>
-      <p class="hint">Legemidler og opplysningene over sendes til Claude når du trykker. Pasientnavnet sendes ikke, og fødselsnummer fjernes. Se over fritekstfeltene for navn.</p>
-      <button id="ki" type="button">Få forslag fra Claude</button>
-      <div id="kiStatus" role="status"></div>
-      <div id="tiltak"></div>
-      <button id="nyttTiltak" class="lett" type="button">+ Eget tiltak</button>
-      <label class="kryss"><input type="checkbox" id="ingenTiltak" /> Ingen endring nødvendig</label>
+      <h2>Gjennomføring</h2>
+      <div id="steder" class="knapper" role="group" aria-label="Hvordan gjennomgangen er gjort"></div>
+      <fieldset id="konsultert"><legend>Konsultert <span class="krav">krav</span></legend></fieldset>
+      <label>Vurdering av behov <span class="krav">krav</span> <textarea id="behov" rows="2" placeholder="Hvorfor er gjennomgangen medisinsk nødvendig?"></textarea></label>
+      <p id="behovHint" class="hint" hidden>Forslag fra Claude. Kommer med i notatet når du bekrefter under eller retter teksten.</p>
       <label>Oppfølging <textarea id="oppfolging" rows="2" placeholder="f.eks. kreatinin og BT om 4 uker"></textarea></label>
-      <label>Ansvarlig <input id="ansvarlig" /></label>
-      <label class="kryss"><input type="checkbox" id="listeOppdatert" /> Oppdatert legemiddelliste er gitt til pasienten og andre som trenger den</label>
+      <label class="kryss bekreft"><input type="checkbox" id="bekreft" /> <span>Jeg bekrefter at behovet stemmer, at legemiddellisten er samstemt, og at jeg har vurdert <span id="punkter"></span></span></label>
+      <details>
+        <summary>Flere detaljer</summary>
+        <label class="kryss"><input type="checkbox" id="samstemt" /> Legemiddellisten er samstemt</label>
+        <fieldset id="vurdert"><legend>Jeg har vurdert</legend></fieldset>
+        <label>Hvor og hvordan <input id="sted" placeholder="f.eks. på legekontoret med pasienten til stede" /></label>
+        <label>Andre konsulterte <input id="konsultertAnnet" /></label>
+        <label>Ansvarlig <input id="ansvarlig" /></label>
+        <label class="kryss"><input type="checkbox" id="listeOppdatert" /> Oppdatert legemiddelliste er gitt til pasienten og andre som trenger den</label>
+      </details>
     </section>
 
     <section>
-      <h2>6. Journalnotat</h2>
+      <h2>Journalnotat</h2>
       <div id="krav"></div>
       <textarea id="notat" rows="14" readonly aria-label="Journalnotat"></textarea>
-      <button id="kopier" type="button">Kopier notat</button>
-      <div id="kopiStatus" role="status"></div>
       <p class="hint">Takst 2ld kan brukes inntil 3 ganger per kalenderår, og ikke sammen med 2cd, 2ck, 11cd eller 11ck.</p>
     </section>
+    <footer>
+      <div id="kopiStatus" role="status"></div>
+      <div class="bunn"><span id="gjenstar"></span><button id="kopier" type="button" title="Ctrl+Enter">Kopier notat</button></div>
+    </footer>
   </main>
   <script src="lmg-kjerne.js"></script>
   <script src="fest.js"></script>

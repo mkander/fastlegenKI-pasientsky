@@ -12,7 +12,8 @@
     autoMsgFields: true,
     senderName: "",
     senderOffice: "",
-    lmgEnabled: false
+    lmgEnabled: false,
+    lmgAuto: false
   };
   const DEFAULT_MODEL = "claude-opus-5-5";
   const $ = (id) => document.getElementById(id);
@@ -560,6 +561,7 @@
     $("senderName").value = s.senderName || "";
     $("senderOffice").value = s.senderOffice || "";
     $("lmgEnabled").checked = s.lmgEnabled === true;
+    $("lmgAuto").checked = s.lmgAuto === true;
     renderSig();
     $("sourceField").value = s.sourceField || "#responseBox";
     $("copyButton").value = s.copyButton || "#copyBtn";
@@ -583,6 +585,7 @@
       senderName: $("senderName").value.trim(),
       senderOffice: $("senderOffice").value.trim(),
       lmgEnabled: $("lmgEnabled").checked,
+      lmgAuto: $("lmgAuto").checked,
       sourceField: $("sourceField").value.trim() || "#responseBox",
       copyButton: $("copyButton").value.trim() || "#copyBtn"
     };

@@ -1,9 +1,9 @@
 /* lmg.js — sidepanelet for legemiddelgjennomgang (lmg.html).
  *
  * All pasienttekst finnes bare i minnet mens panelet er åpent; ingenting
- * lagres. Lesing skjer bare når legen trykker «Hent fra journalen», og
- * Claude kalles bare når legen trykker «Få forslag fra Claude». Journalen
- * endres aldri: notatet kopieres til utklippstavlen. */
+ * lagres. Lesing og kall til Claude skjer når legen trykker på knappene, eller
+ * når panelet åpnes hvis legen har slått på automatikk (settings.lmgAuto).
+ * Journalen endres aldri: notatet kopieres til utklippstavlen. */
 (function () {
   "use strict";
   const K = window.LMG;
@@ -12,10 +12,14 @@
   const KONSULTERT = ["pasienten", "pårørende", "hjemmesykepleien", "sykehjem", "apotek", "spesialist"];
   const VURDERT = ["indikasjon", "effekt", "dosering og nyrefunksjon", "bivirkninger", "interaksjoner",
     "risikolegemidler", "dobbeltbehandling", "underbehandling", "etterlevelse", "seponering/nedtrapping"];
+  // Ett klikk fyller både hvor/hvordan og at pasienten er konsultert.
+  const STEDER = [["På kontoret", "på legekontoret med pasienten til stede"], ["Telefon", "på telefon med pasienten"],
+    ["Video", "på video med pasienten"], ["Hjemmebesøk", "på hjemmebesøk hos pasienten"]];
+  const VALG = [["utfores", "Utføres"], ["senere", "Senere"], ["nei", "Nei"]];
   const GRAD = { 1: "Bør unngås", 2: "Forholdsregler bør tas", 3: "Ingen tiltak nødvendig" };
   const FELT = ["alder", "kjonn", "blodtrykk", "egfr", "prover", "sykdommer", "plager", "maal", "behov", "sted",
     "konsultertAnnet", "oppfolging", "ansvarlig"];
-  const KRYSS = ["samstemt", "ingenTiltak", "listeOppdatert"];
+  const KRYSS = ["bekreft", "samstemt", "ingenTiltak", "listeOppdatert"];
 
   let meds = [];
   let tiltak = [];
@@ -25,6 +29,9 @@
   let brukteKi = false;
   let fest = null;
   let avsender = "";
+  let auto = false;     // hent og vurder når panelet åpnes
+  let behovForslag = false;  // behovet er skrevet av Claude og ikke rettet av legen
+  let oppfEgen = false; // legen har selv skrevet i Oppfølging
   let hentet = false;   // er noe hentet fra journalen siden sist panelet var tomt?
   let runde = 0;        // øker når pasienten byttes, så sene KI-svar forkastes
 
@@ -51,6 +58,7 @@
   function tom() {
     runde++;
     meds = []; tiltak = []; ixValg = {}; pasient = ""; brukteKi = false; hentet = false;
+    behovForslag = false; oppfEgen = false;
     FELT.forEach((f) => { $(f).value = ""; });
     $("ansvarlig").value = avsender;
     document.querySelectorAll('main input[type="checkbox"]').forEach((c) => { c.checked = false; });
@@ -74,8 +82,14 @@
     return res.map((r) => r.result).filter(Boolean);
   }
 
-  async function hent() {
-    $("hent").disabled = true;
+  // vurder: spør Claude straks listen er hentet. selv: startet av automatikken,
+  // og da spørres det ikke på nytt om en pasient som alt er vurdert.
+  let henter = false;
+  async function hent(vurder, selv) {
+    if (henter) return;
+    henter = true;
+    $("hent").disabled = $("hentVurder").disabled = true;
+    const ferdig = (s) => { if (bruk(s) && vurder && !(selv && brukteKi)) ki(); };
     $("valg").replaceChildren();
     try {
       $("tilgang").hidden = await harTilgang();
@@ -86,23 +100,24 @@
         for (const v of s.valg) {
           const k = el("button", "lett", v.tekst);
           k.type = "button";
-          k.onclick = () => { $("valg").replaceChildren(); bruk(K.samle(rammer, v.i)); };
+          k.onclick = () => { $("valg").replaceChildren(); ferdig(K.samle(rammer, v.i)); };
           b.append(el("br"), k);
         }
         $("valg").append(b);
-      } else bruk(s);
+      } else ferdig(s);
     } catch (e) {
       $("hentVarsler").replaceChildren(boks((e && e.message) || String(e), "feil"));
     }
-    $("hent").disabled = false;
+    henter = false;
+    $("hent").disabled = $("hentVurder").disabled = false;
   }
 
   function bruk(s) {
-    if (s.feil) { $("hentVarsler").replaceChildren(boks(s.feil, "feil")); return; }
+    if (s.feil) { $("hentVarsler").replaceChildren(boks(s.feil, "feil")); return false; }
     // Blankt ark ved ny henting, så ingenting fra forrige pasient blir hengende
     // igjen. Unntak: samme navngitte pasient, eller første henting.
-    const ny = s.liste ? s.liste.pasient : "";
-    if (hentet && !(ny && ny === pasient)) tom();
+    const ny = s.pasient;
+    if (hentet && !K.sammeNavn(ny, pasient)) tom();
     hentet = true;
     pasient = ny;
     if (s.liste) {
@@ -111,14 +126,18 @@
       if (inaktive) s.varsler.push(inaktive + " legemiddel(er) er ikke markert som aktive og er utelatt.");
     }
     if (s.notat && !$("sykdommer").value.trim()) $("sykdommer").value = s.notat;
+    for (const f of ["alder", "kjonn"]) if (s[f] && !$(f).value) $(f).value = s[f];
     $("hentVarsler").replaceChildren(...s.varsler.map((v) => boks(v, "varsel")));
+    $("medDel").open = !meds.length || meds.some((m) => m.type === "ukjent");
     tegnAlt();
+    return !!s.liste;
   }
 
   /* ---------- tegne ---------- */
   function tegnMeds() {
     $("pasient").hidden = !meds.length;
     $("pasient").textContent = (pasient ? pasient + " – " : "") + meds.length + " legemidler";
+    $("alleFaste").hidden = !meds.some((m) => m.type === "ukjent");
     $("meds").replaceChildren(...meds.map((m, i) => {
       const r = el("div", "med");
       const t = el("div");
@@ -130,7 +149,7 @@
       s.setAttribute("aria-label", "Type for " + m.navn);
       for (const [v, n] of [["ukjent", "Velg type"], ["fast", "Fast"], ["behov", "Ved behov"], ["kur", "Kur"]]) s.append(new Option(n, v));
       s.value = m.type;
-      s.onchange = () => { m.type = s.value; tegnNotat(); };
+      s.onchange = () => { m.type = s.value; tegnMeds(); tegnNotat(); };
       const x = el("button", "lett", "×");
       x.type = "button"; x.title = "Fjern fra gjennomgangen";
       x.setAttribute("aria-label", "Fjern " + m.navn);
@@ -153,9 +172,11 @@
       if (ix.ikkeVurdert.length) ut.push(boks("FEST har ikke vurdert interaksjoner for: " + ix.ikkeVurdert.join("; "), "varsel"));
       if (!ix.funn.length) ut.push(el("p", "", "Ingen treff i FEST for de legemidlene som ble gjenkjent."));
     }
+    const lave = el("details");
+    lave.append(el("summary", "", "Uten behov for tiltak (" + ix.funn.filter((f) => f.grad === 3).length + ")"));
     for (const f of ix.funn) {
       const key = [f.a, f.b, f.konsekvens].join("|");
-      const v = ixValg[key] || (ixValg[key] = { med: false, tekst: f.a + " + " + f.b + ": " + f.konsekvens + " (" + (GRAD[f.grad] || "ukjent grad").toLowerCase() + ")" });
+      const v = ixValg[key] || (ixValg[key] = { med: f.grad === 1, tekst: f.a + " + " + f.b + ": " + f.konsekvens + " (" + (GRAD[f.grad] || "ukjent grad").toLowerCase() + ")" });
       const k = el("div", "kort");
       k.append(el("div", "grad g" + f.grad, GRAD[f.grad] || "Ukjent grad"), el("b", "", f.a + " + " + f.b), el("p", "", f.konsekvens));
       if (f.situasjon) k.append(el("p", "", "Gjelder: " + f.situasjon));
@@ -165,35 +186,55 @@
       c.onchange = () => { v.med = c.checked; tegnNotat(); };
       l.append(c, " Ta med i notatet");
       k.append(l);
-      ut.push(k);
+      if (f.grad === 3) lave.append(k); else ut.push(k);
     }
+    if (lave.children.length > 1) ut.push(lave);
     $("ix").replaceChildren(...ut);
   }
 
+  // Tastene 1–3 gjelder det første forslaget som ikke er tatt stilling til.
+  const neste = () => tiltak.findIndex((t) => !t.valg);
+  function velg(t, v) {
+    t.valg = t.valg === v ? "" : v;
+    tegnTiltak(); tegnOppfolging(); tegnNotat();
+    const k = $("tiltak").children[neste()];
+    if (k) { k.focus({ preventScroll: true }); k.scrollIntoView({ block: "nearest" }); }
+  }
+  // Oppfølging fylles fra forslag som utføres, til legen skriver selv.
+  function tegnOppfolging() {
+    if (oppfEgen) return;
+    const o = tiltak.filter((t) => t.valg === "utfores").map((t) => (t.oppfolging || "").trim().replace(/\.$/, "")).filter(Boolean);
+    $("oppfolging").value = Array.from(new Set(o)).join("; ");
+  }
+
   function tegnTiltak() {
+    const naa = neste();
+    $("tastHint").hidden = naa < 0;
     $("tiltak").replaceChildren(...tiltak.map((t, i) => {
-      const k = el("div", "kort");
+      const k = el("div", "kort" + (t.valg && t.kategori ? " valgt" : "") + (t.valg === "nei" ? " nei" : "") + (i === naa ? " naa" : ""));
+      k.tabIndex = -1;
       if (t.kategori) k.append(el("div", "grad " + ({ høy: "g1", middels: "g2" }[t.alvorlighet] || "g3"), t.kategori + " · " + t.alvorlighet + " prioritet"));
       if (t.legemidler && t.legemidler.length) k.append(el("b", "", t.legemidler.join(" + ")));
-      if (t.funn) k.append(el("p", "", t.funn));
-      if (t.begrunnelse) k.append(el("p", "hint", t.begrunnelse));
+      if (t.funn) k.append(el("p", "funn", t.funn));
+      if (t.begrunnelse) k.append(el("p", "hint funn", t.begrunnelse));
       const ta = el("textarea"); ta.rows = 2; ta.value = t.tekst;
       ta.setAttribute("aria-label", "Tekst i notatet");
       ta.oninput = () => { t.tekst = ta.value; tegnNotat(); };
       const rad = el("div", "valgrad");
-      const s = el("select"); s.setAttribute("aria-label", "Valg for tiltaket");
-      for (const [v, n] of [["", "Ta stilling"], ["utfores", "Utføres"], ["senere", "Vurderes senere"], ["nei", "Ikke aktuelt"]]) s.append(new Option(n, v));
-      s.value = t.valg;
-      s.onchange = () => { t.valg = s.value; tegnNotat(); };
+      const knapper = VALG.map(([v, n]) => {
+        const b = el("button", "lett valgknapp", n); b.type = "button";
+        b.setAttribute("aria-pressed", String(t.valg === v));
+        // Andre klikk i et dobbeltklikk kan treffe neste forslag; det teller ikke.
+        b.onclick = (e) => { if (e.detail < 2) velg(t, v); };
+        return b;
+      });
       const flytt = (d, tegn, navn) => {
-        const b = el("button", "lett", tegn); b.type = "button"; b.setAttribute("aria-label", navn);
+        const b = el("button", "lett flytt", tegn); b.type = "button"; b.setAttribute("aria-label", navn);
         b.disabled = i + d < 0 || i + d >= tiltak.length;
         b.onclick = () => { tiltak.splice(i + d, 0, tiltak.splice(i, 1)[0]); tegnTiltak(); tegnNotat(); };
         return b;
       };
-      const x = el("button", "lett", "×"); x.type = "button"; x.setAttribute("aria-label", "Fjern tiltaket");
-      x.onclick = () => { tiltak.splice(i, 1); tegnTiltak(); tegnNotat(); };
-      rad.append(s, flytt(-1, "↑", "Flytt opp"), flytt(1, "↓", "Flytt ned"), x);
+      rad.append(...knapper, flytt(-1, "↑", "Flytt opp"), flytt(1, "↓", "Flytt ned"));
       k.append(ta, rad);
       return k;
     }));
@@ -203,6 +244,8 @@
     const s = { meds, tiltak };
     FELT.forEach((f) => { s[f] = $(f).value; });
     KRYSS.forEach((f) => { s[f] = $(f).checked; });
+    // Et behov Claude har skrevet, teller ikke før legen bekrefter eller retter det.
+    if (behovForslag && !s.bekreft) s.behov = "";
     s.konsultert = krysset("konsultert").concat($("konsultertAnnet").value.trim() || []);
     s.vurdert = krysset("vurdert");
     s.interaksjoner = ix.funn.map((f) => ixValg[[f.a, f.b, f.konsekvens].join("|")]).filter(Boolean);
@@ -220,6 +263,17 @@
     k.varsler.forEach((v) => ut.push(boks(v, "varsel")));
     if (!ut.length) ut.push(boks("Behov, konsulterte og tiltak er dokumentert.", "ok"));
     $("krav").replaceChildren(...ut);
+    const kort = k.mangler.map((m) => m.replace(/ \(.*/, "").toLowerCase());
+    const uvalgt = tiltak.filter((t) => !t.valg).length;
+    if (uvalgt) kort.push(uvalgt + " forslag");
+    $("gjenstar").textContent = kort.length ? "Gjenstår: " + kort.join(", ") : "Klar til å kopieres";
+    $("behovHint").hidden = !behovForslag || s.bekreft;
+    const antall = [["fast", "faste"], ["behov", "ved behov"], ["kur", "kur"], ["ukjent", "uten type"]]
+      .map(([t, n]) => [meds.filter((m) => m.type === t).length, n]).filter(([a]) => a).map((a) => a.join(" "));
+    $("medTittel").textContent = "Legemidler" + (antall.length ? ": " + antall.join(", ") : "");
+    $("pasTittel").textContent = "Pasientopplysninger" + (s.alder || s.kjonn ? ": " + [s.kjonn, s.alder && s.alder + " år"].filter(Boolean).join(", ") : "");
+    $("steder").childNodes.forEach((b, i) => b.setAttribute("aria-pressed", String(s.sted === STEDER[i][1])));
+    $("ki").textContent = brukteKi ? "Vurder på nytt" : "Få forslag fra Claude";
     $("notat").value = K.notat(s);
     $("kopiStatus").replaceChildren();
   }
@@ -249,8 +303,15 @@
   /* ---------- Claude ---------- */
   async function ki() {
     if (!meds.length) { $("kiStatus").replaceChildren(boks("Hent eller legg inn legemidler først.", "feil")); return; }
+    if ($("ki").disabled) return;
     const min = runde;
     $("ki").disabled = true;
+    // Første gang må interaksjonsdataene lastes ned før listen kan sjekkes.
+    if (!fest) {
+      $("kiStatus").replaceChildren(boks("Venter på interaksjonsdata …"));
+      await oppdaterFest();
+      if (min !== runde) return;
+    }
     $("kiStatus").replaceChildren(boks("Claude vurderer listen …"));
     const s = tilstand();
     // Bare disse feltene sendes. Pasientnavnet er ikke med, og navnet fjernes
@@ -278,8 +339,13 @@
     // Forslag legen allerede har tatt stilling til, og egne tiltak, beholdes.
     tiltak = tiltak.filter((t) => t.valg || !t.kategori).concat(r.forslag.map((f) => ({
       legemidler: f.legemidler, kategori: f.kategori, alvorlighet: f.alvorlighet,
-      funn: f.funn, begrunnelse: f.begrunnelse, tekst: f.tiltak, valg: ""
+      funn: f.funn, begrunnelse: f.begrunnelse, tekst: f.tiltak, oppfolging: f.oppfolging, valg: ""
     })));
+    if (r.behov && (behovForslag || !$("behov").value.trim())) {
+      $("behov").value = r.behov;
+      behovForslag = true;
+      $("bekreft").checked = false; // teksten er ny og må bekreftes på nytt
+    }
     const ut = [boks(r.forslag.length ? r.forslag.length + " forslag. Ta stilling til hvert av dem." : "Claude hadde ingen forslag.")];
     if (r.mangler.length) ut.push(boks("Opplysninger som ville gjort vurderingen sikrere: " + r.mangler.join("; "), "varsel"));
     $("kiStatus").replaceChildren(...ut);
@@ -292,8 +358,11 @@
     let annen = "";
     if (pasient) {
       try {
-        const navn = (await lesFane()).map((r) => r.liste && r.liste.pasient).filter(Boolean);
-        if (navn.length && navn.indexOf(pasient) === -1) annen = navn[0];
+        // Pasientlinjen øverst viser hvem som er valgt nå. Mangler den, brukes SFM.
+        const r = await lesFane();
+        let navn = r.map((x) => x.hode && x.hode.navn).filter(Boolean);
+        if (!navn.length) navn = r.map((x) => x.liste && x.liste.pasient).filter(Boolean);
+        if (navn.length && !navn.some((n) => K.sammeNavn(n, pasient))) annen = navn[0];
       } catch (e) { /* fanen er byttet; da er det ingenting å sammenligne med */ }
     }
     const st = $("kopiStatus");
@@ -311,6 +380,7 @@
   async function innstillinger() {
     const { settings } = await chrome.storage.sync.get("settings");
     const paa = !!(settings && settings.lmgEnabled);
+    auto = !!(settings && settings.lmgAuto);
     avsender = (settings && settings.senderName) || "";
     if (!$("ansvarlig").value) $("ansvarlig").value = avsender;
     $("av").hidden = paa;
@@ -320,13 +390,32 @@
 
   kryssliste("konsultert", KONSULTERT);
   kryssliste("vurdert", VURDERT);
-  $("hent").onclick = hent;
+  $("punkter").textContent = VURDERT.join(", ") + ".";
+  for (const [n, sted] of STEDER) {
+    const b = el("button", "lett", n); b.type = "button";
+    b.onclick = () => {
+      $("sted").value = sted;
+      $("konsultert").querySelector('input[value="pasienten"]').checked = true;
+      tegnNotat();
+    };
+    $("steder").append(b);
+  }
+  $("bekreft").onchange = () => {
+    const paa = $("bekreft").checked;
+    $("samstemt").checked = paa;
+    $("vurdert").querySelectorAll("input").forEach((i) => { i.checked = paa; });
+  };
+  $("behov").addEventListener("input", () => { behovForslag = false; });
+  $("oppfolging").addEventListener("input", () => { oppfEgen = true; });
+  $("alleFaste").onclick = () => { meds.forEach((m) => { if (m.type === "ukjent") m.type = "fast"; }); tegnMeds(); tegnNotat(); };
+  $("hentVurder").onclick = () => hent(true);
+  $("hent").onclick = () => hent(false);
   $("tom").onclick = tom;
   $("ki").onclick = ki;
   $("kopier").onclick = kopier;
   $("tilInnst").onclick = () => chrome.runtime.openOptionsPage();
   $("giTilgang").onclick = async () => {
-    if (await chrome.permissions.request(TILGANG)) { $("tilgang").hidden = true; oppdaterFest(); hent(); }
+    if (await chrome.permissions.request(TILGANG)) { $("tilgang").hidden = true; oppdaterFest(); hent(false); }
   };
   $("limLegg").onclick = () => {
     meds = meds.concat(K.tolkLinjer($("limTekst").value));
@@ -334,6 +423,21 @@
     tegnAlt();
   };
   $("nyttTiltak").onclick = () => { tiltak.push({ tekst: "", valg: "utfores" }); tegnTiltak(); tegnNotat(); $("tiltak").lastChild.querySelector("textarea").focus(); };
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); if (!e.repeat) kopier(); return; }
+    if (e.ctrlKey || e.metaKey || e.altKey || e.repeat || !/^[123]$/.test(e.key)) return;
+    if (e.target.matches("textarea, select, input:not([type=checkbox])")) return;
+    const t = tiltak[neste()];
+    if (t) { e.preventDefault(); velg(t, VALG[e.key - 1][0]); }
+  });
+  // Panelet var alt åpent da legen trykket Alt+L, f.eks. etter pasientbytte.
+  chrome.runtime.onMessage.addListener((m) => {
+    if (!m || m.action !== "flkLmgAapnet") return;
+    chrome.windows.getCurrent().then((w) => { if (w.id === m.vindu) startSelv(); });
+  });
+  async function startSelv() {
+    if (auto && !$("alt").hidden && await harTilgang()) hent(true, true);
+  }
   FELT.forEach((f) => $(f).addEventListener("input", tegnNotat));
   document.querySelector("main").addEventListener("change", (e) => { if (e.target.closest("#konsultert, #vurdert") || KRYSS.includes(e.target.id)) tegnNotat(); });
   chrome.storage.onChanged.addListener((c, omr) => { if (omr === "sync" && c.settings) innstillinger(); });
@@ -341,5 +445,6 @@
   (async () => {
     await innstillinger();
     tegnAlt();
+    startSelv();
   })();
 })();

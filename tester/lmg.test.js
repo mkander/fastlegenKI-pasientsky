@@ -68,6 +68,13 @@ async function logikk() {
   assert.strictEqual(lik.notat, "KOLS");
   assert.strictEqual(lik.varsler.length, 0);
   assert.ok(K.samle([]).feil);
+  assert.ok(K.sammeNavn("Testesen, Kari", "Kari Anne Testesen") && !K.sammeNavn("Kari Testesen", "Ola Testesen") && !K.sammeNavn("", "") && !K.sammeNavn("Kari", "Kari Testesen"));
+  const hode = { navn: "Testesen Kari", alder: "78", kjonn: "Kvinne" };
+  const medHode = (p) => K.samle([{ hode }, { liste: sfm(p, ["Warfarin"]), notat: "KOLS" }]);
+  assert.strictEqual(medHode("Kari Testesen").alder, "78");
+  const feilHode = medHode("Ola Prøvesen");
+  assert.deepStrictEqual([feilHode.alder, feilHode.kjonn, feilHode.notat, feilHode.pasient], ["", "", "", "Ola Prøvesen"], "alder fra annen pasient brukes ikke");
+  assert.ok(K.samle([{ hode }]).feil);
 }
 
 /* ---------- oppdiktede sider med samme oppbygning som PasientSky/SFM ---------- */
@@ -120,12 +127,13 @@ async function nettleser() {
   });
   const feil = [];
   try {
-    let bruker = "Kari Testesen", sendt = null, etag = "1", hentet = 0;
+    let bruker = "Kari Testesen", sendt = null, kall = 0, etag = "1", hentet = 0;
     let festfil = zip(FESTXML("2026-12-23", "Økt blødningsrisiko"));
     await ctx.route(/^https?:/, (r) => {
       const u = new URL(r.request().url());
       const html = (b) => r.fulfill({ contentType: "text/html; charset=utf-8", body: b });
-      if (u.host === "portal.pasientsky.no") return html(`<!DOCTYPE html><body><iframe src="https://psno-ehr-fe.svc.pasientsky.no/a.html" width="400" height="600"></iframe>
+      if (u.host === "portal.pasientsky.no") return html(`<!DOCTYPE html><body><div class="selected-patient"><div class="selected-patient-title"><div class="title-container"><div class="selected-patient-link">${bruker.split(" ").reverse().join(" ")}</div></div>
+        <span class="selected-patient-description">${bruker === "Kari Testesen" ? "K78 010150-12345" : "M66 010160-12345"} | <span>-<div class="pd-name">LEGE</div></span></span></div></div><iframe src="https://psno-ehr-fe.svc.pasientsky.no/a.html" width="400" height="600"></iframe>
         <iframe src="https://client.pasientsky.forskrivning.no/x" width="900" height="600"></iframe>
         <div style="display:none"><iframe src="https://client.pasientsky.forskrivning.no/skjult"></iframe></div>`);
       if (u.host === "psno-ehr-fe.svc.pasientsky.no") return html(ehrSide);
@@ -135,10 +143,10 @@ async function nettleser() {
         return r.fulfill({ headers: { etag }, body: r.request().method() === "GET" ? festfil : "" });
       }
       if (u.host === "api.anthropic.com") {
-        sendt = r.request().postData();
-        return r.fulfill({ json: { stop_reason: "end_turn", content: [{ type: "text", text: JSON.stringify({
-          forslag: [{ legemidler: ["Zopiklon"], kategori: "Risikolegemiddel", alvorlighet: "høy", funn: "Fallfare <b>x</b>", begrunnelse: "Svimmel.", tiltak: "Zopiklon trappes ned pga. svimmelhet." },
-            { legemidler: ["Metoprolol"], kategori: "Kontroll/prøver", alvorlighet: "lav", funn: "Puls", begrunnelse: "", tiltak: "Puls kontrolleres." }],
+        sendt = r.request().postData(); kall++;
+        return r.fulfill({ json: { stop_reason: "end_turn", content: [{ type: "text", text: JSON.stringify({ behov: "78 år med fem legemidler og fallfare.",
+          forslag: [{ legemidler: ["Zopiklon"], kategori: "Risikolegemiddel", alvorlighet: "høy", funn: "Fallfare <b>x</b>", begrunnelse: "Svimmel.", tiltak: "Zopiklon trappes ned pga. svimmelhet.", oppfolging: "Søvn og fall om 4 uker." },
+            { legemidler: ["Metoprolol"], kategori: "Kontroll/prøver", alvorlighet: "lav", funn: "Puls", begrunnelse: "", tiltak: "Puls kontrolleres.", oppfolging: "EKG om 1 uke" }],
           mangler: ["eGFR"] }) }] } });
       }
       return r.abort();
@@ -157,8 +165,13 @@ async function nettleser() {
     await sw.evaluate(() => chrome.storage.sync.set({ settings: { senderName: "Test Lege", lmgEnabled: true }, ai: { apiKey: "test", consent: true } }));
     await p.waitForSelector("#alt:not([hidden])");
 
+    // «Bare hent» sender ingenting.
     await p.click("#hent");
-    await p.waitForSelector(".med");
+    await p.waitForFunction(() => document.querySelectorAll(".med").length);
+    assert.strictEqual(kall, 0);
+    assert.ok(!(await p.locator("#medDel").evaluate((d) => d.open)), "listen er lukket når alle typer er kjent");
+    assert.deepStrictEqual([await p.inputValue("#alder"), await p.inputValue("#kjonn")], ["78", "Kvinne"]);
+    assert.match(await p.textContent("#medTittel"), /4 faste, 1 ved behov/);
     assert.strictEqual(await p.locator(".med").count(), 5);
     assert.match(await p.textContent("#pasient"), /Kari Testesen – 5 legemidler/);
     const t = await p.textContent("#meds");
@@ -171,26 +184,39 @@ async function nettleser() {
     assert.strictEqual(hentet, 1);
     assert.match(await p.textContent("#krav"), /Vurdering av behov; Hvem som er konsultert; Iverksatte tiltak/);
 
-    await p.fill("#plager", "svimmel");
-    await p.click("#ki");
+    // Hele gjennomgangen med færrest mulig klikk.
+    let klikk = 0;
+    const kl = async (s) => { klikk++; await p.click(s); };
+    await kl("#hentVurder");
     await p.waitForSelector("#tiltak .kort");
+    assert.match(sendt, /Alder: 78/);
+    assert.strictEqual(kall, 1);
     assert.ok(!/Testesen|Kari|01015012345|HEMMELIG|Skjult/.test(sendt), "navn, fnr og privat notat sendes ikke");
     assert.ok(/KOLS/.test(sendt) && /Warfarin/.test(sendt) && /ødningsrisiko/.test(sendt));
     assert.strictEqual(await p.locator("#tiltak b").count(), 2, "HTML fra modellen tolkes ikke");
     assert.ok(!(await p.inputValue("#notat")).includes("Zopiklon"), "forslag er ikke med før legen velger");
 
-    await p.locator("#tiltak select").first().selectOption("utfores");
-    await p.fill("#behov", "Svimmel, 5 legemidler.");
-    await p.check('#konsultert input[value="pasienten"]');
-    await p.check("#samstemt");
-    await p.locator("#ix input").check();
-    await p.fill("#oppfolging", "BT om 4 uker");
+    await p.keyboard.press("1");
+    await p.keyboard.press("3");
+    assert.deepStrictEqual(await p.locator('#tiltak [aria-pressed="true"]').allTextContents(), ["Utføres", "Nei"]);
+    assert.strictEqual(await p.inputValue("#oppfolging"), "Søvn og fall om 4 uker", "bare oppfølging av det som utføres");
+    assert.ok(!(await p.inputValue("#notat")).includes("Behov:"), "behovet fra Claude må bekreftes");
+    await kl("#steder button >> nth=0");
+    await kl("#bekreft");
+    assert.strictEqual(await p.textContent("#gjenstar"), "Klar til å kopieres");
     const n = await p.inputValue("#notat");
-    for (const x of ["Behov: Svimmel, 5 legemidler.", "Konsultert: pasienten", "samstemt", "1. Zopiklon trappes ned", "Warfarin + Ibuprofen: Økt blødningsrisiko", "Ansvarlig: Test Lege", "FEST interaksjonsdata (2026-12-23)"]) assert.ok(n.includes(x), x + "\n" + n);
+    for (const x of ["Behov: 78 år med fem legemidler", "Gjennomført: på legekontoret med pasienten", "Vurdert: indikasjon", "Oppfølging: Søvn og fall", "Konsultert: pasienten", "samstemt", "1. Zopiklon trappes ned", "Warfarin + Ibuprofen: Økt blødningsrisiko", "Ansvarlig: Test Lege", "FEST interaksjonsdata (2026-12-23)"]) assert.ok(n.includes(x), x + "\n" + n);
     assert.ok(!n.includes("Puls") && !n.includes("Testesen"));
     assert.ok(!/Mangler for/.test(await p.textContent("#krav")));
-    await p.click("#kopier");
+    await p.keyboard.press("Control+Enter");
     await p.waitForSelector("#kopiStatus .ok");
+    assert.strictEqual(klikk, 3);
+    // Tall i et tekstfelt er tekst, og egen oppfølging overskrives ikke.
+    await p.locator("#tiltak .valgknapp", { hasText: "Nei" }).nth(1).click();
+    await p.fill("#oppfolging", ""); await p.type("#oppfolging", "BT om 1 uke");
+    await p.locator("#tiltak .valgknapp", { hasText: "Utføres" }).nth(1).click();
+    assert.strictEqual(await p.inputValue("#oppfolging"), "BT om 1 uke");
+    assert.ok((await p.inputValue("#notat")).includes("2. Puls"));
     assert.strictEqual(await p.locator("#kopiStatus .feil").count(), 0);
     if (process.env.BILDE) { await p.setViewportSize({ width: 400, height: 900 }); await p.screenshot({ path: process.env.BILDE, fullPage: true }); }
     console.log("\n" + n + "\n");
@@ -200,11 +226,33 @@ async function nettleser() {
     await ps.reload(); await ps.waitForTimeout(500);
     await p.click("#kopier");
     await p.waitForSelector("#kopiStatus .feil");
-    assert.match(await p.textContent("#kopiStatus"), /PasientSky viser nå Ola Prøvesen/);
+    assert.match(await p.textContent("#kopiStatus"), /PasientSky viser nå Prøvesen Ola/);
     await p.click("#hent");
     await p.waitForFunction(() => document.querySelector("#pasient").textContent.startsWith("Ola"));
     assert.strictEqual(await p.inputValue("#behov"), "");
     assert.strictEqual(await p.locator("#tiltak .kort").count(), 0);
+    assert.deepStrictEqual([await p.inputValue("#alder"), await p.inputValue("#kjonn")], ["66", "Mann"]);
+
+    // Automatikk: av gjør Alt+L ingenting i et åpent panel. På henter og vurderer
+    // én gang per pasient.
+    const altL = async () => {
+      await sw.evaluate(async (f) => { const t = await chrome.tabs.get(f); await chrome.runtime.sendMessage({ action: "flkLmgAapnet", vindu: t.windowId }).catch(() => {}); }, fane);
+      await p.waitForTimeout(700);
+    };
+    await altL();
+    assert.strictEqual(kall, 1, "ingenting sendes når automatikken er av");
+    await sw.evaluate(() => chrome.storage.sync.set({ settings: { senderName: "Test Lege", lmgEnabled: true, lmgAuto: true } }));
+    await p.waitForTimeout(200);
+    await altL(); await altL();
+    assert.strictEqual(kall, 2);
+    bruker = "Kari Testesen";
+    await ps.reload(); await ps.waitForTimeout(500);
+    await altL();
+    assert.strictEqual(kall, 3);
+    assert.match(await p.textContent("#pasient"), /^Kari/);
+    await p.reload(); await p.waitForSelector("#tiltak .kort");
+    assert.strictEqual(kall, 4, "vurderer når panelet åpnes");
+    await sw.evaluate(() => chrome.storage.sync.set({ settings: { senderName: "Test Lege", lmgEnabled: true } }));
     const lagret = JSON.stringify(await sw.evaluate(async () => [await chrome.storage.local.get(null), await chrome.storage.sync.get(null)]));
     assert.ok(!/Warfarin|KOLS|Testesen/.test(lagret), "ingen pasientopplysninger lagres");
 
