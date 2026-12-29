@@ -246,6 +246,28 @@ async function nettleser() {
     assert.ok(!/fallfare/i.test((await p.inputValue("#notat")).split("\n")[1].replace("fallfare.", "")), "risikoen er borte");
     await valg("Utføres");
     assert.match(await p.inputValue("#notat"), /1\. Zopiklon seponeres i dag/);
+    // Reseptfornyelse: ett klikk, og notatet sier ikke at pasienten er med.
+    await valg("Uendret");
+    await p.locator("#steder button", { hasText: "Reseptfornyelse" }).click();
+    const nr = await p.inputValue("#notat");
+    for (const x of ["Gjennomført: ved reseptfornyelse, uten pasienten til stede", "Konsultert: ingen, vurdert av legen", "Kilder: journal, epikriser, legens kjennskap til pasienten", "ikke samstemt med pasienten"]) assert.ok(nr.includes(x), x + "\n" + nr);
+    assert.ok(!nr.includes("etterlevelse"));
+    assert.strictEqual(await p.textContent("#gjenstar"), "Klar til å kopieres");
+    assert.match(await p.textContent("#listeOrd"), /kontrollert mot kildene/);
+    assert.match(await p.textContent("#krav"), /begrunnet med samtale/, "motsigelse varsles");
+    await p.locator(".grunner button", { hasText: "etter samtale" }).click();
+    assert.strictEqual(await p.locator(".grunner button", { hasText: "etter samtale" }).count(), 0);
+    if (process.env.BILDE) { await p.setViewportSize({ width: 400, height: 900 }); await p.locator("#bekreft").scrollIntoViewIfNeeded(); await p.screenshot({ path: process.env.BILDE + ".resept.png" }); }
+    // Har legen likevel snakket med pasienten, gjelder det vanlige.
+    await p.check('#konsultert input[value="pasienten"]');
+    assert.match(await p.inputValue("#notat"), /Konsultert: pasienten\nKilder: journal[\s\S]*legemiddellisten er samstemt[\s\S]*etterlevelse/);
+    await p.locator("#steder button").first().click();
+    assert.ok(!(await p.inputValue("#notat")).includes("Kilder:"));
+    assert.ok(await p.isHidden("#kilder"));
+    await p.locator("#steder button", { hasText: "Hjemmebesøk" }).click();
+    assert.match(await p.textContent("#krav"), /ikke brukes i forbindelse med sykebesøk/);
+    await p.locator("#steder button").first().click();
+    await valg("Utføres");
     // Tall i et tekstfelt er tekst, og egen oppfølging overskrives ikke.
     await p.locator("#tiltak .valgknapp", { hasText: "Utelat" }).nth(1).click();
     await p.fill("#oppfolging", ""); await p.type("#oppfolging", "BT om 1 uke");

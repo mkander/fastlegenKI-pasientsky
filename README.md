@@ -169,6 +169,10 @@ som standard) starter `Alt+L` alt, også for neste pasient når panelet er åpen
    beslutninger, med egen tekst når de utsettes. Nyrefunksjon står bare som
    vurdert når eGFR eller kreatinin er fylt ut. Claude skriver også teksten om behov. Den
    går rett inn i notatet, og legen kan rette den.
+   **Reseptfornyelse** er for gjennomganger uten pasienten til stede. Notatet
+   oppgir da kildene (journal, epikriser, legens kjennskap til pasienten), at ingen
+   er konsultert, og at listen ikke er samstemt med pasienten. Etterlevelse krysses
+   ikke av automatisk. Kildene leses ikke av utvidelsen; legen bekrefter dem.
 4. **Journalnotatet** bygges av det legen har fylt ut, valgt eller latt stå, og
    kopieres til utklippstavlen. Panelet varsler når behov, konsulterte eller
    tiltak mangler (kravene til takst 2ld).
