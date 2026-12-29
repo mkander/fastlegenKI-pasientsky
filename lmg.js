@@ -14,10 +14,13 @@
     "risikolegemidler", "dobbeltbehandling", "underbehandling", "etterlevelse", "seponering/nedtrapping"];
   // Ett klikk fyller både hvor/hvordan og at pasienten er konsultert.
   const STEDER = [["På kontoret", "på legekontoret med pasienten til stede"], ["Telefon", "på telefon med pasienten"],
-    ["Video", "på video med pasienten"], ["Hjemmebesøk", "på hjemmebesøk hos pasienten"]];
+    ["Video", "på video med pasienten"], ["Hjemmebesøk", "på hjemmebesøk hos pasienten"],
+    ["Reseptfornyelse", "ved reseptfornyelse, uten pasienten til stede"]];
+  const RESEPT = STEDER[4][1];
+  const KILDER = ["journal", "epikriser", "legens kjennskap til pasienten"];
   const VALG = [["utfores", "Utføres"], ["senere", "Senere"], ["uendret", "Uendret"], ["nei", "Utelat"]];
   // Hvorfor behandlingen beholdes. Velges av legen, aldri av Claude.
-  const GRUNNER = [["A", "nylig vurdert"], ["B", "god effekt og tåles godt"], ["C", "pasientens ønske etter samtale"],
+  const GRUNNER = [["A", "nylig vurdert"], ["B", "god effekt og tåles godt"], ["C", K.SAMTALE],
     ["D", "nytten vurderes som større enn risikoen"]];
   const GRAD = { 1: "Bør unngås", 2: "Forholdsregler bør tas", 3: "Ingen tiltak nødvendig" };
   const FELT = ["alder", "kjonn", "blodtrykk", "egfr", "prover", "sykdommer", "plager", "maal", "behov", "sted",
@@ -272,7 +275,7 @@
       k.append(rad);
       if (t.valg === "uendret") {
         const g = el("div", "grunner"); g.setAttribute("role", "group"); g.setAttribute("aria-label", "Begrunnelse");
-        for (const [tast, n] of GRUNNER) {
+        for (const [tast, n] of GRUNNER.filter(([, x]) => x !== K.SAMTALE || t.grunner.includes(x) || !utenPasient())) {
           const b = el("button", "lett"); b.type = "button";
           if (t === sistUendret) b.append(el("kbd", "", tast), " ");
           b.append(n);
@@ -286,14 +289,17 @@
     }));
   }
 
+  const utenPasient = () => K.utenPasient({ kilder: krysset("kilder"), konsultert: krysset("konsultert") });
+
   // Punkter det må finnes opplysninger for, før de krysses av automatisk.
   function dekning(v) {
     if (v === "nyrefunksjon") return /\d/.test($("egfr").value) || /(egfr|krea)\D*\d/i.test($("prover").value);
+    if (v === "etterlevelse") return !utenPasient();
     return v !== "interaksjoner" || ix.tilgjengelig;
   }
   function synk() {
     if (!$("bekreft").checked) return;
-    $("vurdert").querySelectorAll("input").forEach((i) => { if (/^(nyrefunksjon|interaksjoner)$/.test(i.value)) i.checked = dekning(i.value); });
+    $("vurdert").querySelectorAll("input").forEach((i) => { if (/^(nyrefunksjon|interaksjoner|etterlevelse)$/.test(i.value)) i.checked = dekning(i.value); });
   }
 
   function tilstand() {
@@ -301,6 +307,7 @@
     FELT.forEach((f) => { s[f] = $(f).value; });
     KRYSS.forEach((f) => { s[f] = $(f).checked; });
     s.konsultert = krysset("konsultert").concat($("konsultertAnnet").value.trim() || []);
+    s.kilder = krysset("kilder");
     s.vurdert = krysset("vurdert");
     s.interaksjoner = ix.funn.map((f) => ixValg[[f.a, f.b, f.konsekvens].join("|")]).filter(Boolean);
     s.sok = ix;
@@ -313,6 +320,8 @@
   function tegnNotat() {
     $("punkter").textContent = VURDERT.filter(dekning).join(", ") + ".";
     const s = tilstand();
+    $("kilder").hidden = s.sted !== RESEPT && !s.kilder.length;
+    $("listeOrd").textContent = K.utenPasient(s) ? "kontrollert mot kildene over" : "samstemt";
     const k = K.krav(s);
     const ut = [];
     if (k.mangler.length) ut.push(boks("Mangler for takst 2ld: " + k.mangler.join("; ") + ".", "feil"));
@@ -447,13 +456,16 @@
   }
 
   kryssliste("konsultert", KONSULTERT);
+  kryssliste("kilder", KILDER);
   kryssliste("vurdert", VURDERT);
   for (const [n, sted] of STEDER) {
     const b = el("button", "lett", n); b.type = "button";
     b.onclick = () => {
       $("sted").value = sted;
-      $("konsultert").querySelector('input[value="pasienten"]').checked = true;
-      tegnNotat();
+      // Ved reseptfornyelse er pasienten ikke med; da oppgis kildene i stedet.
+      $("konsultert").querySelector('input[value="pasienten"]').checked = sted !== RESEPT;
+      $("kilder").querySelectorAll("input").forEach((i) => { i.checked = sted === RESEPT; });
+      synk(); tegnTiltak(); tegnNotat();
     };
     $("steder").append(b);
   }
@@ -485,7 +497,7 @@
     if (e.ctrlKey || e.metaKey || e.altKey || e.repeat || !/^[1-4a-d]$/i.test(e.key)) return;
     if (e.target.matches("textarea, select, input:not([type=checkbox])")) return;
     const g = GRUNNER.find(([tast]) => tast === e.key.toUpperCase());
-    if (g) { if (sistUendret && tiltak.includes(sistUendret)) { e.preventDefault(); grunn(sistUendret, g[1]); } return; }
+    if (g) { if (sistUendret && tiltak.includes(sistUendret) && !(g[1] === K.SAMTALE && utenPasient())) { e.preventDefault(); grunn(sistUendret, g[1]); } return; }
     const t = tiltak[neste()];
     if (t && !t.kategori && VALG[e.key - 1][0] === "uendret") return;
     if (t) { e.preventDefault(); velg(t, VALG[e.key - 1][0]); }
@@ -500,7 +512,7 @@
   }
   ["egfr", "prover"].forEach((f) => $(f).addEventListener("input", synk));
   FELT.forEach((f) => $(f).addEventListener("input", tegnNotat));
-  document.querySelector("main").addEventListener("change", (e) => { if (e.target.closest("#konsultert, #vurdert") || KRYSS.includes(e.target.id)) tegnNotat(); });
+  document.querySelector("main").addEventListener("change", (e) => { if (e.target.closest("#konsultert, #kilder")) { synk(); tegnTiltak(); tegnNotat(); } else if (e.target.closest("#vurdert") || KRYSS.includes(e.target.id)) tegnNotat(); });
   chrome.storage.onChanged.addListener((c, omr) => { if (omr === "sync" && c.settings) innstillinger(); });
 
   (async () => {

@@ -178,10 +178,14 @@
   // Har legen svart på alle forslag og beholdt behandlingen, er «ingen endring» svaret.
   const ingenEndring = (s) => s.tiltak.some((t) => t.valg === "uendret") && s.tiltak.every((t) => t.valg && t.valg !== "utfores");
 
+  // Gjort ut fra kilder, uten at pasienten har vært med. Da skal notatet ikke gi inntrykk av noe annet.
+  const utenPasient = (s) => !!(s.kilder || []).length && !s.konsultert.includes("pasienten");
+  const SAMTALE = "pasientens ønske etter samtale";
+
   function krav(s) {
     const mangler = [];
     if (!clean(s.behov)) mangler.push("Vurdering av behov");
-    if (!s.konsultert.length) mangler.push("Hvem som er konsultert");
+    if (!s.konsultert.length && !(s.kilder || []).length) mangler.push("Hvem som er konsultert");
     const utfores = s.tiltak.filter((t) => t.valg === "utfores");
     if (!utfores.length && !s.ingenTiltak && !ingenEndring(s)) mangler.push("Iverksatte tiltak (eller kryss av for at ingen endring er nødvendig)");
     const varsler = [];
@@ -193,7 +197,13 @@
     if (uvalgt) varsler.push(uvalgt + " forslag er ikke tatt stilling til. De blir ikke med i notatet, men risikoen kan stå i behovet.");
     if (s.meds.length && !s.sok.tilgjengelig) varsler.push("Interaksjoner er ikke sjekket i FEST. Det står derfor ikke noe søk i notatet.");
     if (s.bekreft && !s.vurdert.includes("nyrefunksjon")) varsler.push("eGFR eller kreatinin er ikke fylt ut, så nyrefunksjon står ikke som vurdert i notatet.");
-    if (!s.samstemt) varsler.push("Legemiddellisten er ikke merket som samstemt.");
+    if (!s.samstemt) varsler.push("Legemiddellisten er ikke merket som " + (utenPasient(s) ? "kontrollert." : "samstemt."));
+    if (/hjemmebesøk|sykebesøk/i.test(s.sted || "")) varsler.push("Takst 2ld kan ikke brukes i forbindelse med sykebesøk.");
+    if (utenPasient(s)) {
+      if (!s.konsultert.length) varsler.push("Ingen er konsultert, og det står i notatet. Vurder selv om vilkårene for takst 2ld er oppfylt. 1bd kan ikke kombineres med 2ld.");
+      if (utfores.length) varsler.push("Pasienten er ikke med. Skriv under Oppfølging hvordan pasienten får vite om endringene.");
+      if (s.tiltak.some((t) => t.valg === "uendret" && (t.grunner || []).includes(SAMTALE))) varsler.push("Et forslag er begrunnet med samtale, men pasienten er ikke konsultert. Rett det ene.");
+    }
     return { mangler, varsler };
   }
 
@@ -206,14 +216,15 @@
     linje("Behov", s.behov);
     const antall = (t) => s.meds.filter((m) => m.type === t).length;
     linje("Gjennomført", s.sted);
-    linje("Konsultert", s.konsultert.join(", "));
+    linje("Konsultert", s.konsultert.join(", ") || ((s.kilder || []).length ? "ingen, vurdert av legen ut fra kildene" : ""));
+    linje("Kilder", (s.kilder || []).join(", "));
     const g = [];
     if (s.meds.length) {
       const d = [["fast", "faste"], ["behov", "ved behov"], ["kur", "kur"], ["ukjent", "uten angitt type"]]
         .filter(([k]) => antall(k)).map(([k, n]) => antall(k) + " " + n);
       g.push(s.meds.length + " legemidler (" + d.join(", ") + ")");
     }
-    if (s.samstemt) g.push("legemiddellisten er samstemt");
+    if (s.samstemt) g.push(utenPasient(s) ? "legemiddellisten er kontrollert mot kildene, ikke samstemt med pasienten" : "legemiddellisten er samstemt");
     if (clean(s.blodtrykk)) g.push("BT " + clean(s.blodtrykk));
     if (clean(s.egfr)) g.push("eGFR " + clean(s.egfr));
     if (clean(s.prover)) g.push(clean(s.prover));
@@ -250,7 +261,7 @@
     return L.join("\n");
   }
 
-  const api = { samle, sammeNavn, tolkLinjer, utenFnr, finnAtc, interaksjoner, krav, notat };
+  const api = { samle, sammeNavn, tolkLinjer, utenFnr, finnAtc, interaksjoner, krav, utenPasient, SAMTALE, notat };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.LMG = api;
 })(typeof window !== "undefined" ? window : globalThis);

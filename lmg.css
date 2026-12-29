@@ -52,7 +52,7 @@ button[aria-pressed="true"] { background: #0052e6; color: #fff; border-color: #0
 .knapper { display: flex; flex-wrap: wrap; gap: 0 8px; }
 details { margin: 8px 0; }
 summary { cursor: pointer; font-weight: 600; padding: 3px 0; }
-#konsultert { display: flex; flex-wrap: wrap; gap: 0 14px; }
+#konsultert, #kilder { display: flex; flex-wrap: wrap; gap: 0 14px; }
 .bekreft { border: 1px solid #cfd6e4; border-radius: 6px; padding: 8px 10px; margin: 10px 0; }
 kbd { border: 1px solid #b9c2d3; border-radius: 4px; padding: 0 5px; background: #f4f6fb; font: inherit; }
 footer { position: sticky; bottom: 0; background: #fff; border-top: 1px solid #e2e6ee; padding: 6px 0; margin-top: 14px; }
