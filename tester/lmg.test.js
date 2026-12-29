@@ -20,7 +20,8 @@ const FESTXML = (dato, konsekvens) => `\ufeff<?xml version="1.0"?><FEST><HentetD
 ${prod("LegemiddelVirkestoff", "Warfarin tab 2,5 mg", "B01AA03")}${prod("LegemiddelMerkevare", "Marevan tab 2,5 mg", "B01AA03")}
 ${prod("LegemiddelVirkestoff", "Metoprolol depottab 50 mg", "C07AB02")}${prod("LegemiddelVirkestoff", "Ibuprofen tab 400 mg", "M01AE01")}
 ${prod("LegemiddelMerkevare", "Ibuprofen gel 5 %", "M02AA13")}${prod("LegemiddelVirkestoff", "Zopiklon tab 7,5 mg", "N05CF01")}
-${prod("LegemiddelVirkestoff", "Paracetamol/Kodein tab 400 mg/30 mg", "N02AJ06")}${prod("LegemiddelVirkestoff", "Rarstoff tab 1 mg", "V09XX01")}
+${prod("LegemiddelVirkestoff", "Paracetamol/Kodein tab 400 mg/30 mg", "N02AJ06")}${prod("LegemiddelMerkevare", "Levaxin tab 50 mikrog", "H03AA01").replace("Levaxinnatrium", "Levotyroksinnatrium")}
+${prod("LegemiddelMerkevare", "Novothyral tab 75 mikrog", "H03AA03").replace("Novothyralnatrium", "Levotyroksin og liotyronin")}${prod("LegemiddelVirkestoff", "Rarstoff tab 1 mg", "V09XX01")}
 ${"<Fyll>x</Fyll>".repeat(90000)}
 <OppfVirkestoff>${ST}<Virkestoff><Id>ID_V1</Id><Navn>Urtestoff</Navn></Virkestoff></OppfVirkestoff>
 <OppfInteraksjon>${ST}<InteraksjonIkkeVurdert><Atc V="V09XX01" DN="x" /></InteraksjonIkkeVurdert></OppfInteraksjon>
@@ -47,6 +48,7 @@ async function logikk() {
   assert.strictEqual(atc("Marevan (Warfarin)", "tab", "2,5 mg"), "B01AA03");
   assert.strictEqual(atc("Ibuprofen", "gel", "5 %"), "M02AA13", "formen skiller gel fra tablett");
   assert.strictEqual(atc("Metoprolol depottab 100 mg x 1"), "C07AB02");
+  assert.strictEqual(atc("Levotyroksin", "tab", "50 mikrog"), "H03AA01", "saltnavn gjenkjennes, kombinasjon gir ikke treff");
   assert.strictEqual(atc("Ukjentomab", "inj", "1 mg"), "");
   const i = K.interaksjoner([l1("Ibuprofen", "tab", "400 mg"), m("Marevan 2,5 mg"), m("Ukjentomab"), m("Rarstoff")], DATA);
   assert.strictEqual(i.funn.length, 1);

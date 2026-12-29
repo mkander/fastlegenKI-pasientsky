@@ -57,9 +57,10 @@
         const navn = felt(s, "NavnFormStyrke").toLowerCase();
         const atc = atcer(s)[0];
         // ATC-navnet er med som reserve, for virkestoff uten eget generisk navn
-        // i FEST (f.eks. levotyroksin).
+        // i FEST (f.eks. levotyroksin). Bare enkeltord: «levotyroksin og
+        // liotyronin» er et annet legemiddel.
         const m = /<Atc V="[^"]+"[^>]*DN="([^"]+)"/.exec(s);
-        for (const n of [navn, m ? dek(m[1]).toLowerCase() : ""]) {
+        for (const n of [navn, m && /^[^ ,]+$/.test(m[1]) ? dek(m[1]).toLowerCase() : ""]) {
           if (n && atc && !sett.has(n + "|" + atc)) { sett.add(n + "|" + atc); ut.produkter.push([n, atc]); }
         }
       } else if (s.indexOf("<InteraksjonIkkeVurdert>") !== -1) {
