@@ -60,6 +60,22 @@ async function logikk() {
   assert.match(sok(tomt.meds), /Interaksjonssøk \(FEST 2026-12-23\): ingen treff\. Ikke sjekket: Ukjentomab\./);
   assert.match(sok([m("Ukjentomab")]), /ingen av legemidlene ble gjenkjent/);
   assert.ok(!K.notat(Object.assign({}, tomt, { sok: K.interaksjoner(tomt.meds, null) })).includes("Interaksjonssøk"), "ikke søkt gir ingen påstand");
+  // Et notat skal henge sammen: samme legemiddel, prøver og utsatte punkter.
+  const til = (o) => Object.assign({ valg: "uendret", gjelder: "legemiddel", legemidler: [], grunner: [], tekst: "X." }, o);
+  const henger = (tiltak, o) => Object.assign({}, tomt, { behov: "x", samstemt: true, sok: K.interaksjoner(tomt.meds, DATA), tiltak }, o);
+  const vars = (...a) => K.krav(henger(...a)).varsler.join("\n");
+  const delt = [til({ legemidler: ["Marevan 2,5 mg"], valg: "utfores" }), til({ legemidler: ["Marevan", "Ukjentomab"] })];
+  assert.deepStrictEqual(K.motsigelser(delt), ["Marevan 2,5 mg"]);
+  assert.match(vars(delt), /Marevan 2,5 mg har fått ulike svar/);
+  assert.deepStrictEqual(K.motsigelser([delt[0], til({ legemidler: ["Marevan"], gjelder: "kontroll" }), til({ legemidler: ["Marevan"], valg: "nei" })]), []);
+  const sen = (tekst) => [til({ valg: "senere", tekst })];
+  assert.match(vars(sen("Reduksjon til 5 mg pga. fall.")), /1 punkt under «Vurderes senere» mangler tidspunkt/);
+  for (const x of ["Vurderes neste kontroll.", "Kontroll om ett år.", "Kontroll om 3 måneder."]) assert.ok(!/tidspunkt/.test(vars(sen(x))), x);
+  assert.ok(!/tidspunkt/.test(vars(sen("Fall."), { oppfolging: "Om 4 uker." })));
+  const blandet = [til({ tekst: "A beholdes.", grunner: ["god effekt og tåles godt"] }), til({ gjelder: "kontroll", tekst: "B tas ikke nå.", grunner: ["tatt nylig"] })];
+  assert.match(K.notat(henger(blandet)), /beholdes uendret:\n- A beholdes\. Begrunnelse: god effekt og tåles godt\.\nVurdert, ikke aktuelt nå:\n- B tas ikke nå\. Begrunnelse: tatt nylig\./);
+  assert.match(K.notat(henger(blandet, { kilder: ["journal"] })), /tåles godt ut fra kildene\./);
+  assert.ok(!K.grunner(blandet[1]).some((g) => /tåles|risiko/.test(g)));
   assert.strictEqual(K.utenFnr("f. 01015012345 og 010150 12345, tlf 22334455"), "f. [fjernet] og [fjernet], tlf 22334455");
   const l = K.tolkLinjer("Faste:\nMarevan 2,5 mg\n- Metoprolol 50 mg\n\nVed behov\nIbux 400 mg");
   assert.deepStrictEqual(l.map((x) => x.type), ["fast", "fast", "behov"]);
@@ -150,8 +166,8 @@ async function nettleser() {
       if (u.host === "api.anthropic.com") {
         sendt = r.request().postData(); kall++;
         return r.fulfill({ json: { stop_reason: "end_turn", content: [{ type: "text", text: JSON.stringify({ behov: "78 år med fem legemidler og fallfare.",
-          forslag: [{ legemidler: ["Zopiklon"], kategori: "Risikolegemiddel", alvorlighet: "høy", funn: "Fallfare <b>x</b>", begrunnelse: "Svimmel.", senere: "Nedtrapping av zopiklon pga. svimmelhet.", tiltak: "Zopiklon trappes ned pga. svimmelhet. Halver dosen i to uker, og ta deretter tabletten annenhver kveld i to uker før den stoppes.", oppfolging: "Søvn og fall om 4 uker.", uendret: "Zopiklon videreføres uendret, vurdert opp mot fallfare.", risiko: "fallfare ved zopiklon" },
-            { legemidler: ["Metoprolol"], kategori: "Kontroll/prøver", alvorlighet: "lav", funn: "Puls", begrunnelse: "", senere: "Kontroll av puls.", tiltak: "Puls kontrolleres.", oppfolging: "EKG om 1 uke", uendret: "Metoprolol videreføres uendret.", risiko: "bradykardi" }],
+          forslag: [{ legemidler: ["Zopiklon"], kategori: "Risikolegemiddel", alvorlighet: "høy", funn: "Fallfare <b>x</b>", begrunnelse: "Svimmel.", senere: "Nedtrapping av zopiklon pga. svimmelhet.", tiltak: "Zopiklon trappes ned pga. svimmelhet. Halver dosen i to uker, og ta deretter tabletten annenhver kveld i to uker før den stoppes.", oppfolging: "Søvn og fall om 4 uker.", uendret: "Zopiklon videreføres uendret, vurdert opp mot fallfare.", oppfolgingUendret: "Falltest om 6 uker", gjelder: "legemiddel", risiko: "fallfare ved zopiklon" },
+            { legemidler: ["Metoprolol"], kategori: "Kontroll/prøver", alvorlighet: "lav", funn: "Puls", begrunnelse: "", senere: "Kontroll av puls.", tiltak: "Puls kontrolleres.", oppfolging: "EKG om 1 uke", uendret: "Puls kontrolleres ikke nå.", oppfolgingUendret: "", gjelder: "kontroll", risiko: "bradykardi" }],
           mangler: ["eGFR"] }) }] } });
       }
       return r.abort();
@@ -239,6 +255,13 @@ async function nettleser() {
     const nu = await p.inputValue("#notat");
     assert.match(nu, /Tiltak: Ingen endring nå\.\nVurdert, beholdes uendret:\n- Zopiklon videreføres uendret, vurdert opp mot fallfare\. Begrunnelse: nylig vurdert, pasientens ønske etter samtale\./);
     assert.ok(!nu.includes("seponeres i dag"));
+    assert.match(nu, /Oppfølging: Falltest om 6 uker\./, "kontroll følger med når legemiddelet beholdes");
+    // En prøve får egne begrunnelser og eget avsnitt.
+    await valg("Ikke nå");
+    assert.deepStrictEqual(await p.locator(".grunner").nth(1).locator("button").allTextContents(), ["A tatt nylig", "B ikke nødvendig nå", "C følges opp av spesialist"]);
+    await p.keyboard.press("a"); await p.keyboard.press("d");
+    assert.match(await p.inputValue("#notat"), /Vurdert, ikke aktuelt nå:\n- Puls kontrolleres ikke nå\. Begrunnelse: tatt nylig\./);
+    await valg("Utelat", 1);
     assert.strictEqual(await p.textContent("#gjenstar"), "Klar til å kopieres");
     if (process.env.BILDE) { await p.setViewportSize({ width: 400, height: 900 }); await p.screenshot({ path: process.env.BILDE + ".uendret.png" }); }
     // Ikke aktuelt: risikoen går ut av behovet også.

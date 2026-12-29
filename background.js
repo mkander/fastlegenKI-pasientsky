@@ -429,18 +429,20 @@ const LMG_SCHEMA = {
       items: {
         type: "object",
         properties: {
-          legemidler: { type: "array", items: { type: "string" }, description: "Navn fra listen forslaget gjelder. Tom ved underbehandling." },
+          legemidler: { type: "array", items: { type: "string" }, description: "Navn, skrevet som i listen, på legemidlene som endres eller beholdes. Et legemiddel står i høyst ett forslag. Er et annet legemiddel bare årsak til risikoen, nevnes det i teksten, ikke her. Tom når forslaget gjelder noe nytt eller en prøve." },
+          gjelder: { type: "string", enum: ["legemiddel", "nytt", "kontroll"], description: "legemiddel: et legemiddel pasienten bruker. nytt: oppstart av behandling eller vaksine. kontroll: prøve, måling eller utredning." },
           kategori: { type: "string", enum: LMG_KATEGORIER },
           alvorlighet: { type: "string", enum: ["høy", "middels", "lav"] },
           funn: { type: "string", description: "Problemet, i én setning." },
           begrunnelse: { type: "string", description: "Kort faglig begrunnelse knyttet til opplysningene om pasienten. Råd til legen, alternativer og forbehold hører hjemme her." },
           tiltak: { type: "string", description: "Journaltekst hvis legen velger å gjennomføre: beslutning i presens med kort begrunnelse, f.eks. «Zopiklon trappes ned over fire uker pga. fallfare.»" },
-          senere: { type: "string", description: "Journaltekst hvis legen utsetter: hva som skal vurderes senere og hvorfor, f.eks. «Nedtrapping av zopiklon pga. fallfare.»" },
-          uendret: { type: "string", description: "Journaltekst hvis legen beholder dagens behandling: hva som er vurdert, og at det ikke endres, f.eks. «Zopiklon videreføres uendret, vurdert opp mot fallfare.» Ved forslag om noe nytt: «X startes ikke nå, vurdert pga. …» Ikke dikt opp legens begrunnelse; den legger legen til selv." },
+          senere: { type: "string", description: "Journaltekst hvis legen utsetter: hva som skal vurderes senere og hvorfor, f.eks. «Nedtrapping av zopiklon pga. fallfare, ved neste kontroll innen 3 måneder.» Ta alltid med når." },
+          uendret: { type: "string", description: "Journaltekst hvis legen beholder dagens behandling: hva som er vurdert, og at det ikke endres, f.eks. «Zopiklon videreføres uendret, vurdert opp mot fallfare.» Ved noe nytt: «X startes ikke nå, vurdert pga. …». Ved kontroll: «X tas ikke nå, vurdert pga. …». Ikke dikt opp legens begrunnelse; den legger legen til selv." },
           risiko: { type: "string", description: "Risikoen eller problemet som stikkord uten punktum, til setningen om behov, f.eks. «fallfare ved zopiklon»." },
-          oppfolging: { type: "string", description: "Kontroll som trengs hvis tiltaket gjennomføres, med tidspunkt, f.eks. «BT om 4 uker». Tom hvis ingen." }
+          oppfolging: { type: "string", description: "Kontroll som trengs hvis tiltaket gjennomføres, med tidspunkt, f.eks. «BT om 4 uker». Tom hvis ingen." },
+          oppfolgingUendret: { type: "string", description: "Kontroll som trengs hvis legemiddelet beholdes uendret på tross av risikoen, med tidspunkt, f.eks. «Kreatinin og kalium innen 4 uker». Tom hvis ingen, og ved nytt eller kontroll." }
         },
-        required: ["legemidler", "kategori", "alvorlighet", "funn", "begrunnelse", "tiltak", "senere", "uendret", "risiko", "oppfolging"],
+        required: ["legemidler", "kategori", "alvorlighet", "funn", "begrunnelse", "tiltak", "senere", "uendret", "risiko", "oppfolging", "oppfolgingUendret", "gjelder"],
         additionalProperties: false
       }
     },
@@ -472,6 +474,11 @@ Bruk norske retningslinjer og anerkjente kriterier for eldre (NORGEP, STOPP/STAR
 - Bruk bare opplysningene du får. Ikke anta diagnoser, prøvesvar, varighet eller plager som ikke står der. Mangler noe viktig, skriv det under "mangler".
 - Interaksjonene i oppgaven er slått opp i FEST. Lag alltid et forslag for dem som bør unngås. Gjenta de andre bare når du har et konkret tiltak. Ser du en annen viktig interaksjon, skriv at den ikke er funnet i FEST og bør kontrolleres.
 - Legemidler under "ikke sjekket" er ikke slått opp. Si aldri at de er uten interaksjoner.
+- Hvert legemiddel står i høyst ett forslag. Er det flere problemer med samme legemiddel, samle dem i ett forslag med én samlet beslutning. Gjelder problemet to legemidler sammen, f.eks. dobbeltbehandling eller en interaksjon, lag ett forslag for begge, eller legg det til forslaget for det legemiddelet som bør endres.
+- Forslagene skal henge sammen: legen kan svare ulikt på hvert av dem, og ingen kombinasjon av svar skal gi et notat som motsier seg selv.
+- En kontroll som følger opp et legemiddel eller en risiko ved det, hører hjemme i "oppfolging" og "oppfolgingUendret" i forslaget om legemiddelet, ikke i et eget forslag. Lag bare eget forslag for prøver og utredning som står på egne ben.
+- Et tiltak inneholder bare det som hører til funnet. Ikke heng på prøver som gjelder noe annet.
+- Et tiltak gjelder nå. Skriv ikke betingelser som «etter avsluttet behandling» eller «hvis prøven er normal». Skal noe skje senere, skriv tidspunktet. Avhenger det av noe du ikke vet, skriv det under "mangler" og foreslå det som kan avgjøres nå.
 - Er du usikker, skriv det. Dikt aldri opp kilder.
 - Høyst 10 forslag. Ta bare med det som er klinisk relevant for denne pasienten. En god liste skal ikke få kunstige forslag.
 - Behovet skal bygge på det som står om pasienten. Teksten går rett inn i journalnotatet. Nevn ingen risiko der. Mener du at en risiko begrunner gjennomgangen, skal den ha et eget forslag, slik at legen svarer på den.

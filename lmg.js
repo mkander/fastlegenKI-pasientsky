@@ -19,9 +19,8 @@
   const RESEPT = STEDER[4][1];
   const KILDER = ["journal", "epikriser", "legens kjennskap til pasienten"];
   const VALG = [["utfores", "Utføres"], ["senere", "Senere"], ["uendret", "Uendret"], ["nei", "Utelat"]];
-  // Hvorfor behandlingen beholdes. Velges av legen, aldri av Claude.
-  const GRUNNER = [["A", "nylig vurdert"], ["B", "god effekt og tåles godt"], ["C", K.SAMTALE],
-    ["D", "nytten vurderes som større enn risikoen"]];
+  // Hvorfor forslaget ikke følges. Velges av legen, aldri av Claude.
+  const grunnerFor = (t) => K.grunner(t).map((g, i) => ["ABCD"[i], g]);
   const GRAD = { 1: "Bør unngås", 2: "Forholdsregler bør tas", 3: "Ingen tiltak nødvendig" };
   const FELT = ["alder", "kjonn", "blodtrykk", "egfr", "prover", "sykdommer", "plager", "maal", "behov", "sted",
     "konsultertAnnet", "oppfolging", "ansvarlig"];
@@ -229,10 +228,11 @@
     const r = tiltak.filter((t) => t.valg !== "nei" && t.alvorlighet !== "lav").map((t) => (t.risiko || "").trim().replace(/\.$/, "")).filter(Boolean);
     $("behov").value = behovGrunnlag + (r.length ? " Risiko som er vurdert: " + Array.from(new Set(r)).join("; ") + "." : "");
   }
-  // Oppfølging fylles fra forslag som utføres, til legen skriver selv.
+  // Oppfølging fylles fra det som utføres, og fra kontroller som trengs når et
+  // legemiddel beholdes på tross av en risiko, til legen skriver selv.
   function tegnOppfolging() {
     if (oppfEgen) return;
-    const o = tiltak.filter((t) => t.valg === "utfores").map((t) => (t.oppfolging || "").trim().replace(/\.$/, "")).filter(Boolean);
+    const o = tiltak.map((t) => ((t.valg === "utfores" ? t.oppfolging : t.valg === "uendret" ? t.oppfolgingUendret : "") || "").trim().replace(/\.$/, "")).filter(Boolean);
     $("oppfolging").value = Array.from(new Set(o)).map((x) => x + ".").join(" ");
   }
 
@@ -253,7 +253,7 @@
       };
       const rad = el("div", "valgrad");
       const knapper = VALG.filter(([v]) => t.kategori || v !== "uendret").map(([v, n]) => {
-        const b = el("button", "lett valgknapp", n); b.type = "button";
+        const b = el("button", "lett valgknapp", v === "uendret" && /nytt|kontroll/.test(t.gjelder) ? "Ikke nå" : n); b.type = "button";
         b.setAttribute("aria-pressed", String(t.valg === v));
         // Andre klikk i et dobbeltklikk kan treffe neste forslag; det teller ikke.
         b.onclick = (e) => { if (e.detail < 2) velg(t, v); };
@@ -275,10 +275,10 @@
       k.append(rad);
       if (t.valg === "uendret") {
         const g = el("div", "grunner"); g.setAttribute("role", "group"); g.setAttribute("aria-label", "Begrunnelse");
-        for (const [tast, n] of GRUNNER.filter(([, x]) => x !== K.SAMTALE || t.grunner.includes(x) || !utenPasient())) {
+        for (const [tast, n] of grunnerFor(t).filter(([, x]) => x !== K.SAMTALE || t.grunner.includes(x) || !utenPasient())) {
           const b = el("button", "lett"); b.type = "button";
           if (t === sistUendret) b.append(el("kbd", "", tast), " ");
-          b.append(n);
+          b.append(K.grunnTekst(n, { kilder: krysset("kilder"), konsultert: krysset("konsultert") }));
           b.setAttribute("aria-pressed", String(t.grunner.includes(n)));
           b.onclick = () => grunn(t, n);
           g.append(b);
@@ -405,7 +405,7 @@
     // Forslag legen allerede har tatt stilling til, og egne tiltak, beholdes.
     tiltak = tiltak.filter((t) => t.valg || !t.kategori).concat(r.forslag.map((f) => ({
       legemidler: f.legemidler, kategori: f.kategori, alvorlighet: f.alvorlighet,
-      funn: f.funn, begrunnelse: f.begrunnelse, tekst: f.tiltak, risiko: f.risiko, oppfolging: f.oppfolging, valg: "", grunner: [],
+      funn: f.funn, begrunnelse: f.begrunnelse, tekst: f.tiltak, risiko: f.risiko, oppfolging: f.oppfolging, oppfolgingUendret: f.oppfolgingUendret, gjelder: f.gjelder, valg: "", grunner: [],
       tekster: { utfores: f.tiltak, senere: f.senere || f.tiltak, uendret: f.uendret || (f.legemidler.join(" + ") || f.funn) + ": beholdes uendret." }
     })));
     if (r.behov && (behovForslag || !$("behov").value.trim())) {
@@ -496,8 +496,11 @@
     if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); if (!e.repeat) kopier(); return; }
     if (e.ctrlKey || e.metaKey || e.altKey || e.repeat || !/^[1-4a-d]$/i.test(e.key)) return;
     if (e.target.matches("textarea, select, input:not([type=checkbox])")) return;
-    const g = GRUNNER.find(([tast]) => tast === e.key.toUpperCase());
-    if (g) { if (sistUendret && tiltak.includes(sistUendret) && !(g[1] === K.SAMTALE && utenPasient())) { e.preventDefault(); grunn(sistUendret, g[1]); } return; }
+    if (/[a-d]/i.test(e.key)) {
+      const g = sistUendret && grunnerFor(sistUendret).find(([tast]) => tast === e.key.toUpperCase());
+      if (g && tiltak.includes(sistUendret) && !(g[1] === K.SAMTALE && utenPasient())) { e.preventDefault(); grunn(sistUendret, g[1]); }
+      return;
+    }
     const t = tiltak[neste()];
     if (t && !t.kategori && VALG[e.key - 1][0] === "uendret") return;
     if (t) { e.preventDefault(); velg(t, VALG[e.key - 1][0]); }
