@@ -10,7 +10,7 @@
   const $ = (id) => document.getElementById(id);
   const TILGANG = { origins: ["https://client.pasientsky.forskrivning.no/*", "https://www.dmp.no/*"] };
   const KONSULTERT = ["pasienten", "pårørende", "hjemmesykepleien", "sykehjem", "apotek", "spesialist"];
-  const VURDERT = ["indikasjon", "effekt", "dosering og nyrefunksjon", "bivirkninger", "interaksjoner",
+  const VURDERT = ["indikasjon", "effekt", "dosering", "nyrefunksjon", "bivirkninger", "interaksjoner",
     "risikolegemidler", "dobbeltbehandling", "underbehandling", "etterlevelse", "seponering/nedtrapping"];
   // Ett klikk fyller både hvor/hvordan og at pasienten er konsultert.
   const STEDER = [["På kontoret", "på legekontoret med pasienten til stede"], ["Telefon", "på telefon med pasienten"],
@@ -177,7 +177,7 @@
     lave.append(el("summary", "", "Uten behov for tiltak (" + ix.funn.filter((f) => f.grad === 3).length + ")"));
     for (const f of ix.funn) {
       const key = [f.a, f.b, f.konsekvens].join("|");
-      const v = ixValg[key] || (ixValg[key] = { med: f.grad === 1, tekst: f.a + " + " + f.b + ": " + f.konsekvens + " (" + (GRAD[f.grad] || "ukjent grad").toLowerCase() + ")" });
+      const v = ixValg[key] || (ixValg[key] = { med: f.grad === 1 || f.grad === 2, tekst: f.a + " + " + f.b + ": " + f.konsekvens + " (" + (GRAD[f.grad] || "ukjent grad").toLowerCase() + ")" });
       const k = el("div", "kort");
       k.append(el("div", "grad g" + f.grad, GRAD[f.grad] || "Ukjent grad"), el("b", "", f.a + " + " + f.b), el("p", "", f.konsekvens));
       if (f.situasjon) k.append(el("p", "", "Gjelder: " + f.situasjon));
@@ -197,6 +197,8 @@
   const neste = () => tiltak.findIndex((t) => !t.valg);
   function velg(t, v) {
     t.valg = t.valg === v ? "" : v;
+    // Claude har skrevet én tekst for hvert valg. Tekst legen har rettet, står.
+    if (t.senere && (t.tekst === t.besluttet || t.tekst === t.senere)) t.tekst = t.valg === "senere" ? t.senere : t.besluttet;
     tegnTiltak(); tegnOppfolging(); tegnNotat();
     const k = $("tiltak").children[neste()];
     if (k) { k.focus({ preventScroll: true }); k.scrollIntoView({ block: "nearest" }); }
@@ -205,7 +207,7 @@
   function tegnOppfolging() {
     if (oppfEgen) return;
     const o = tiltak.filter((t) => t.valg === "utfores").map((t) => (t.oppfolging || "").trim().replace(/\.$/, "")).filter(Boolean);
-    $("oppfolging").value = Array.from(new Set(o)).join("; ");
+    $("oppfolging").value = Array.from(new Set(o)).map((x) => x + ".").join(" ");
   }
 
   function tegnTiltak() {
@@ -242,6 +244,16 @@
     }));
   }
 
+  // Punkter det må finnes opplysninger for, før de krysses av automatisk.
+  function dekning(v) {
+    if (v === "nyrefunksjon") return /\d/.test($("egfr").value) || /(egfr|krea)\D*\d/i.test($("prover").value);
+    return v !== "interaksjoner" || ix.tilgjengelig;
+  }
+  function synk() {
+    if (!$("bekreft").checked) return;
+    $("vurdert").querySelectorAll("input").forEach((i) => { if (/^(nyrefunksjon|interaksjoner)$/.test(i.value)) i.checked = dekning(i.value); });
+  }
+
   function tilstand() {
     const s = { meds, tiltak };
     FELT.forEach((f) => { s[f] = $(f).value; });
@@ -249,13 +261,15 @@
     s.konsultert = krysset("konsultert").concat($("konsultertAnnet").value.trim() || []);
     s.vurdert = krysset("vurdert");
     s.interaksjoner = ix.funn.map((f) => ixValg[[f.a, f.b, f.konsekvens].join("|")]).filter(Boolean);
+    s.sok = ix;
     s.stotte = [];
-    if (ix.tilgjengelig && meds.length > ix.ikkeSjekket.length) s.stotte.push("FEST interaksjonsdata (" + ix.dato + ")");
+    if (ix.tilgjengelig && meds.length > ix.ikkeSjekket.length) s.stotte.push("FEST interaksjonssøk");
     if (brukteKi) s.stotte.push("KI-forslag (Claude), vurdert av lege");
     return s;
   }
 
   function tegnNotat() {
+    $("punkter").textContent = VURDERT.filter(dekning).join(", ") + ".";
     const s = tilstand();
     const k = K.krav(s);
     const ut = [];
@@ -298,7 +312,7 @@
     })().finally(() => { festJobb = null; });
     return festJobb;
   }
-  function tegnFest() { tegnIx(); tegnNotat(); }
+  function tegnFest() { tegnIx(); synk(); tegnNotat(); }
 
   /* ---------- Claude ---------- */
   async function ki() {
@@ -339,7 +353,7 @@
     // Forslag legen allerede har tatt stilling til, og egne tiltak, beholdes.
     tiltak = tiltak.filter((t) => t.valg || !t.kategori).concat(r.forslag.map((f) => ({
       legemidler: f.legemidler, kategori: f.kategori, alvorlighet: f.alvorlighet,
-      funn: f.funn, begrunnelse: f.begrunnelse, tekst: f.tiltak, oppfolging: f.oppfolging, valg: ""
+      funn: f.funn, begrunnelse: f.begrunnelse, tekst: f.tiltak, besluttet: f.tiltak, senere: f.senere, oppfolging: f.oppfolging, valg: ""
     })));
     if (r.behov && (behovForslag || !$("behov").value.trim())) {
       $("behov").value = r.behov;
@@ -390,7 +404,6 @@
 
   kryssliste("konsultert", KONSULTERT);
   kryssliste("vurdert", VURDERT);
-  $("punkter").textContent = VURDERT.join(", ") + ".";
   for (const [n, sted] of STEDER) {
     const b = el("button", "lett", n); b.type = "button";
     b.onclick = () => {
@@ -403,7 +416,7 @@
   $("bekreft").onchange = () => {
     const paa = $("bekreft").checked;
     $("samstemt").checked = paa;
-    $("vurdert").querySelectorAll("input").forEach((i) => { i.checked = paa; });
+    $("vurdert").querySelectorAll("input").forEach((i) => { i.checked = paa && dekning(i.value); });
   };
   $("behov").addEventListener("input", () => { behovForslag = false; });
   $("oppfolging").addEventListener("input", () => { oppfEgen = true; });
@@ -438,6 +451,7 @@
   async function startSelv() {
     if (auto && !$("alt").hidden && await harTilgang()) hent(true, true);
   }
+  ["egfr", "prover"].forEach((f) => $(f).addEventListener("input", synk));
   FELT.forEach((f) => $(f).addEventListener("input", tegnNotat));
   document.querySelector("main").addEventListener("change", (e) => { if (e.target.closest("#konsultert, #vurdert") || KRYSS.includes(e.target.id)) tegnNotat(); });
   chrome.storage.onChanged.addListener((c, omr) => { if (omr === "sync" && c.settings) innstillinger(); });

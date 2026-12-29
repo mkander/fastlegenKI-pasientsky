@@ -188,6 +188,8 @@
     if (utfores.length && s.ingenTiltak) varsler.push("Du har både valgt tiltak og krysset av for at ingen endring er nødvendig.");
     const uvalgt = s.tiltak.filter((t) => !t.valg).length;
     if (uvalgt) varsler.push(uvalgt + " forslag er ikke tatt stilling til. De blir ikke med i notatet.");
+    if (s.meds.length && !s.sok.tilgjengelig) varsler.push("Interaksjoner er ikke sjekket i FEST. Det står derfor ikke noe søk i notatet.");
+    if (s.bekreft && !s.vurdert.includes("nyrefunksjon")) varsler.push("eGFR eller kreatinin er ikke fylt ut, så nyrefunksjon står ikke som vurdert i notatet.");
     if (!s.samstemt) varsler.push("Legemiddellisten er ikke merket som samstemt.");
     return { mangler, varsler };
   }
@@ -217,8 +219,17 @@
     linje("Vurdert", s.vurdert.join(", "));
     linje("Pasientens mål", s.maal);
     linje("Beslutningsstøtte", s.stotte.join(", "));
-    const ix = s.interaksjoner.filter((i) => i.med);
-    if (ix.length) { L.push("Interaksjoner:"); ix.forEach((i) => L.push("- " + clean(i.tekst))); }
+    // Resultatet av søket står alltid, også uten treff og med det som ikke ble sjekket.
+    const f = s.sok;
+    if (f.tilgjengelig && s.meds.length) {
+      const grader = [[1, "bør unngås"], [2, "forholdsregler bør tas"], [3, "ingen tiltak nødvendig"]]
+        .map(([g, n]) => [f.funn.filter((x) => x.grad === g).length, n]).filter(([a]) => a).map((a) => a.join(" "));
+      const res = f.ikkeSjekket.length === s.meds.length ? "ingen av legemidlene ble gjenkjent"
+        : f.funn.length ? f.funn.length + " treff" + (grader.length ? " (" + grader.join(", ") + ")" : "") : "ingen treff";
+      const uten = (n, l) => (l.length ? ". " + n + ": " + l.join(", ") : "");
+      L.push("Interaksjonssøk (FEST " + f.dato + "): " + res + uten("Ikke sjekket", f.ikkeSjekket) + uten("Ikke vurdert i FEST", f.ikkeVurdert) + ".");
+      s.interaksjoner.filter((i) => i.med).forEach((i) => L.push("- " + clean(i.tekst)));
+    }
     const utf = s.tiltak.filter((t) => t.valg === "utfores" && clean(t.tekst));
     if (utf.length) { L.push("Tiltak (prioritert):"); utf.forEach((t, i) => L.push(i + 1 + ". " + clean(t.tekst))); }
     else if (s.ingenTiltak) L.push("Tiltak: Ingen endring nødvendig etter gjennomgangen.");
