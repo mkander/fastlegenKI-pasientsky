@@ -150,8 +150,8 @@ async function nettleser() {
       if (u.host === "api.anthropic.com") {
         sendt = r.request().postData(); kall++;
         return r.fulfill({ json: { stop_reason: "end_turn", content: [{ type: "text", text: JSON.stringify({ behov: "78 år med fem legemidler og fallfare.",
-          forslag: [{ legemidler: ["Zopiklon"], kategori: "Risikolegemiddel", alvorlighet: "høy", funn: "Fallfare <b>x</b>", begrunnelse: "Svimmel.", senere: "Nedtrapping av zopiklon pga. svimmelhet.", tiltak: "Zopiklon trappes ned pga. svimmelhet. Halver dosen i to uker, og ta deretter tabletten annenhver kveld i to uker før den stoppes.", oppfolging: "Søvn og fall om 4 uker." },
-            { legemidler: ["Metoprolol"], kategori: "Kontroll/prøver", alvorlighet: "lav", funn: "Puls", begrunnelse: "", senere: "Kontroll av puls.", tiltak: "Puls kontrolleres.", oppfolging: "EKG om 1 uke" }],
+          forslag: [{ legemidler: ["Zopiklon"], kategori: "Risikolegemiddel", alvorlighet: "høy", funn: "Fallfare <b>x</b>", begrunnelse: "Svimmel.", senere: "Nedtrapping av zopiklon pga. svimmelhet.", tiltak: "Zopiklon trappes ned pga. svimmelhet. Halver dosen i to uker, og ta deretter tabletten annenhver kveld i to uker før den stoppes.", oppfolging: "Søvn og fall om 4 uker.", uendret: "Zopiklon videreføres uendret, vurdert opp mot fallfare.", risiko: "fallfare ved zopiklon" },
+            { legemidler: ["Metoprolol"], kategori: "Kontroll/prøver", alvorlighet: "lav", funn: "Puls", begrunnelse: "", senere: "Kontroll av puls.", tiltak: "Puls kontrolleres.", oppfolging: "EKG om 1 uke", uendret: "Metoprolol videreføres uendret.", risiko: "bradykardi" }],
           mangler: ["eGFR"] }) }] } });
       }
       return r.abort();
@@ -204,8 +204,8 @@ async function nettleser() {
     assert.match(await p.inputValue("#notat"), /Behov: 78 år/);
     if (process.env.BILDE) { await p.setViewportSize({ width: 400, height: 900 }); await p.screenshot({ path: process.env.BILDE + ".forslag.png" }); }
     await p.keyboard.press("1");
-    await p.keyboard.press("3");
-    assert.deepStrictEqual(await p.locator('#tiltak [aria-pressed="true"]').allTextContents(), ["Utføres", "Nei"]);
+    await p.keyboard.press("4");
+    assert.deepStrictEqual(await p.locator('#tiltak [aria-pressed="true"]').allTextContents(), ["Utføres", "Utelat"]);
     assert.strictEqual(await p.inputValue("#oppfolging"), "Søvn og fall om 4 uker.", "bare oppfølging av det som utføres");
     assert.match(await p.inputValue("#notat"), /Behov: 78 år/, "behovet fra Claude står i notatet straks");
     assert.ok(!/behov/.test(await p.textContent("#gjenstar")), "og gjenstår ikke");
@@ -213,7 +213,7 @@ async function nettleser() {
     await kl("#bekreft");
     assert.strictEqual(await p.textContent("#gjenstar"), "Klar til å kopieres");
     const n = await p.inputValue("#notat");
-    for (const x of ["Behov: 78 år med fem legemidler", "Gjennomført: på legekontoret med pasienten", "Vurdert: indikasjon", "Oppfølging: Søvn og fall", "Konsultert: pasienten", "samstemt", "1. Zopiklon trappes ned", "Warfarin + Ibuprofen: Økt blødningsrisiko", "Ansvarlig: Test Lege", "Interaksjonssøk (FEST 2026-12-23): 1 treff (1 bør unngås).", "FEST interaksjonssøk"]) assert.ok(n.includes(x), x + "\n" + n);
+    for (const x of ["Behov: 78 år med fem legemidler", "Risiko som er vurdert: fallfare ved zopiklon.\n", "Gjennomført: på legekontoret med pasienten", "Vurdert: indikasjon", "Oppfølging: Søvn og fall", "Konsultert: pasienten", "samstemt", "1. Zopiklon trappes ned", "Warfarin + Ibuprofen: Økt blødningsrisiko", "Ansvarlig: Test Lege", "Interaksjonssøk (FEST 2026-12-23): 1 treff (1 bør unngås).", "FEST interaksjonssøk"]) assert.ok(n.includes(x), x + "\n" + n);
     assert.ok(!n.includes("Puls") && !n.includes("Testesen"));
     assert.ok(!/Mangler for/.test(await p.textContent("#krav")));
     assert.ok(!n.includes("nyrefunksjon"), "nyrefunksjon uten eGFR er ikke vurdert");
@@ -229,8 +229,25 @@ async function nettleser() {
     assert.match(await p.inputValue("#notat"), /Vurderes senere:\n- Nedtrapping av zopiklon/);
     await p.locator("#tiltak .valgknapp", { hasText: "Utføres" }).first().click();
     assert.match(await p.inputValue("#notat"), /1\. Zopiklon trappes ned/);
+    // Legen beholder medisinen: vurderingen og begrunnelsen står i notatet, og
+    // en rettet beslutning følger ikke med over.
+    const valg = (n, i) => p.locator("#tiltak .valgknapp", { hasText: n }).nth(i || 0).click();
+    await p.locator("#tiltak textarea").first().fill("Zopiklon seponeres i dag.");
+    await valg("Uendret");
+    assert.strictEqual(await p.textContent("#gjenstar"), "Klar til å kopieres", "begrunnelse er frivillig");
+    await p.keyboard.press("a"); await p.keyboard.press("c");
+    const nu = await p.inputValue("#notat");
+    assert.match(nu, /Tiltak: Ingen endring nå\.\nVurdert, beholdes uendret:\n- Zopiklon videreføres uendret, vurdert opp mot fallfare\. Begrunnelse: nylig vurdert, pasientens ønske etter samtale\./);
+    assert.ok(!nu.includes("seponeres i dag"));
+    assert.strictEqual(await p.textContent("#gjenstar"), "Klar til å kopieres");
+    if (process.env.BILDE) { await p.setViewportSize({ width: 400, height: 900 }); await p.screenshot({ path: process.env.BILDE + ".uendret.png" }); }
+    // Ikke aktuelt: risikoen går ut av behovet også.
+    await valg("Utelat");
+    assert.ok(!/fallfare/i.test((await p.inputValue("#notat")).split("\n")[1].replace("fallfare.", "")), "risikoen er borte");
+    await valg("Utføres");
+    assert.match(await p.inputValue("#notat"), /1\. Zopiklon seponeres i dag/);
     // Tall i et tekstfelt er tekst, og egen oppfølging overskrives ikke.
-    await p.locator("#tiltak .valgknapp", { hasText: "Nei" }).nth(1).click();
+    await p.locator("#tiltak .valgknapp", { hasText: "Utelat" }).nth(1).click();
     await p.fill("#oppfolging", ""); await p.type("#oppfolging", "BT om 1 uke");
     await p.locator("#tiltak .valgknapp", { hasText: "Utføres" }).nth(1).click();
     assert.strictEqual(await p.inputValue("#oppfolging"), "BT om 1 uke");

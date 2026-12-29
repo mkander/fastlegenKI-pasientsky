@@ -38,8 +38,12 @@ textarea.anbefaling { font-size: 15px; line-height: 1.45; font-weight: 500; back
 .kort p { margin: 4px 0; }
 .kort .valgrad { display: flex; gap: 6px; align-items: center; margin-top: 6px; }
 .valgrad .valgknapp { flex: 1; }
-.valgrad .flytt { padding: 5px 7px; }
-.kort .valgrad button { margin: 0; padding: 5px 8px; }
+.flytter { float: right; }
+.flytter .flytt { padding: 3px 7px; margin: 0 0 0 4px; }
+.grunner { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.grunner button { margin: 0; padding: 4px 8px; font-weight: 400; }
+.grunner kbd { color: #1a1a1a; }
+.kort .valgrad button { margin: 0; padding: 6px 4px; }
 button[aria-pressed="true"] { background: #0052e6; color: #fff; border-color: #0052e6; }
 .kort.naa { border-color: #0052e6; box-shadow: 0 0 0 1px #0052e6; }
 .kort:focus { outline: none; }

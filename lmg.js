@@ -15,7 +15,10 @@
   // Ett klikk fyller både hvor/hvordan og at pasienten er konsultert.
   const STEDER = [["På kontoret", "på legekontoret med pasienten til stede"], ["Telefon", "på telefon med pasienten"],
     ["Video", "på video med pasienten"], ["Hjemmebesøk", "på hjemmebesøk hos pasienten"]];
-  const VALG = [["utfores", "Utføres"], ["senere", "Senere"], ["nei", "Nei"]];
+  const VALG = [["utfores", "Utføres"], ["senere", "Senere"], ["uendret", "Uendret"], ["nei", "Utelat"]];
+  // Hvorfor behandlingen beholdes. Velges av legen, aldri av Claude.
+  const GRUNNER = [["A", "nylig vurdert"], ["B", "god effekt og tåles godt"], ["C", "pasientens ønske etter samtale"],
+    ["D", "nytten vurderes som større enn risikoen"]];
   const GRAD = { 1: "Bør unngås", 2: "Forholdsregler bør tas", 3: "Ingen tiltak nødvendig" };
   const FELT = ["alder", "kjonn", "blodtrykk", "egfr", "prover", "sykdommer", "plager", "maal", "behov", "sted",
     "konsultertAnnet", "oppfolging", "ansvarlig"];
@@ -31,6 +34,8 @@
   let avsender = "";
   let auto = false;     // hent og vurder når panelet åpnes
   let behovForslag = false;  // behovet er skrevet av Claude og ikke rettet av legen
+  let behovGrunnlag = ""; // Claudes setning uten risikoene, som hentes fra forslagene
+  let sistUendret = null; // forslaget tastene A–D gjelder
   let oppfEgen = false; // legen har selv skrevet i Oppfølging
   let hentet = false;   // er noe hentet fra journalen siden sist panelet var tomt?
   let runde = 0;        // øker når pasienten byttes, så sene KI-svar forkastes
@@ -58,7 +63,7 @@
   function tom() {
     runde++;
     meds = []; tiltak = []; ixValg = {}; pasient = ""; brukteKi = false; hentet = false;
-    behovForslag = false; oppfEgen = false;
+    behovForslag = false; behovGrunnlag = ""; sistUendret = null; oppfEgen = false;
     FELT.forEach((f) => { $(f).value = ""; });
     $("ansvarlig").value = avsender;
     document.querySelectorAll('main input[type="checkbox"]').forEach((c) => { c.checked = false; });
@@ -193,15 +198,33 @@
     $("ix").replaceChildren(...ut);
   }
 
-  // Tastene 1–3 gjelder det første forslaget som ikke er tatt stilling til.
+  // Tastene 1–4 gjelder det første forslaget som ikke er tatt stilling til.
   const neste = () => tiltak.findIndex((t) => !t.valg);
   function velg(t, v) {
     t.valg = t.valg === v ? "" : v;
-    // Claude har skrevet én tekst for hvert valg. Tekst legen har rettet, står.
-    if (t.senere && (t.tekst === t.besluttet || t.tekst === t.senere)) t.tekst = t.valg === "senere" ? t.senere : t.besluttet;
-    tegnTiltak(); tegnOppfolging(); tegnNotat();
-    const k = $("tiltak").children[neste()];
+    visTekst(t);
+    sistUendret = t.valg === "uendret" ? t : null;
+    tegnTiltak(); tegnOppfolging(); tegnBehov(); tegnNotat();
+    // Begrunnelse er frivillig, så neste forslag vises uansett.
+    const k = $("tiltak").children[neste() < 0 ? tiltak.indexOf(t) : neste()];
     if (k) { k.focus({ preventScroll: true }); k.scrollIntoView({ block: "nearest" }); }
+  }
+  // Hvert valg har sin egen tekst, så en rettet beslutning aldri havner under «uendret».
+  function visTekst(t) {
+    if (!t.tekster) return;
+    const v = t.tekster[t.valg] == null ? "utfores" : t.valg;
+    t.tekst = t.tekster[v];
+  }
+  function grunn(t, g) {
+    t.grunner = t.grunner.includes(g) ? t.grunner.filter((x) => x !== g) : t.grunner.concat(g);
+    tegnTiltak(); tegnNotat();
+  }
+  // Risikoene i behovet er de samme som forslagene legen svarer på. Er et
+  // forslag ikke aktuelt, går risikoen ut av behovet også.
+  function tegnBehov() {
+    if (!behovForslag) return;
+    const r = tiltak.filter((t) => t.valg !== "nei" && t.alvorlighet !== "lav").map((t) => (t.risiko || "").trim().replace(/\.$/, "")).filter(Boolean);
+    $("behov").value = behovGrunnlag + (r.length ? " Risiko som er vurdert: " + Array.from(new Set(r)).join("; ") + "." : "");
   }
   // Oppfølging fylles fra forslag som utføres, til legen skriver selv.
   function tegnOppfolging() {
@@ -220,9 +243,13 @@
       if (t.legemidler && t.legemidler.length) k.append(el("b", "hva", t.legemidler.join(" + ")));
       const ta = el("textarea", "anbefaling"); ta.rows = 3; ta.value = t.tekst;
       ta.setAttribute("aria-label", "Tekst i notatet");
-      ta.oninput = () => { t.tekst = ta.value; tegnNotat(); };
+      ta.oninput = () => {
+        t.tekst = ta.value;
+        if (t.tekster) t.tekster[t.valg || "utfores"] = ta.value;
+        tegnNotat();
+      };
       const rad = el("div", "valgrad");
-      const knapper = VALG.map(([v, n]) => {
+      const knapper = VALG.filter(([v]) => t.kategori || v !== "uendret").map(([v, n]) => {
         const b = el("button", "lett valgknapp", n); b.type = "button";
         b.setAttribute("aria-pressed", String(t.valg === v));
         // Andre klikk i et dobbeltklikk kan treffe neste forslag; det teller ikke.
@@ -235,11 +262,26 @@
         b.onclick = () => { tiltak.splice(i + d, 0, tiltak.splice(i, 1)[0]); tegnTiltak(); tegnNotat(); };
         return b;
       };
-      rad.append(...knapper, flytt(-1, "↑", "Flytt opp"), flytt(1, "↓", "Flytt ned"));
+      rad.append(...knapper);
+      const flytter = el("div", "flytter");
+      flytter.append(flytt(-1, "↑", "Flytt opp"), flytt(1, "↓", "Flytt ned"));
+      k.prepend(flytter);
       k.append(ta);
       if (t.funn) k.append(el("p", "funn", t.funn));
       if (t.begrunnelse) k.append(el("p", "funn", t.begrunnelse));
       k.append(rad);
+      if (t.valg === "uendret") {
+        const g = el("div", "grunner"); g.setAttribute("role", "group"); g.setAttribute("aria-label", "Begrunnelse");
+        for (const [tast, n] of GRUNNER) {
+          const b = el("button", "lett"); b.type = "button";
+          if (t === sistUendret) b.append(el("kbd", "", tast), " ");
+          b.append(n);
+          b.setAttribute("aria-pressed", String(t.grunner.includes(n)));
+          b.onclick = () => grunn(t, n);
+          g.append(b);
+        }
+        k.append(g);
+      }
       return k;
     }));
   }
@@ -340,7 +382,8 @@
     const data = {
       legemidler: meds.map((m) => ({ navn: m.navn, form: m.form, styrke: m.styrke, dosering: vask(m.dose), bruksomrade: vask(m.bruk), type: m.type })),
       interaksjoner: ix.funn.map((f) => ({ a: f.a, b: f.b, grad: GRAD[f.grad] || "", konsekvens: f.konsekvens })),
-      ikkeSjekket: ix.ikkeSjekket.concat(ix.ikkeVurdert)
+      ikkeSjekket: ix.ikkeSjekket.concat(ix.ikkeVurdert),
+      avgjort: tiltak.filter((t) => t.valg && t.tekst.trim()).map((t) => VALG.find(([v]) => v === t.valg)[1] + ": " + vask(t.tekst))
     };
     for (const f of ["alder", "kjonn", "blodtrykk", "egfr", "prover", "sykdommer", "plager", "maal"]) data[f] = vask(s[f]);
     let r;
@@ -353,17 +396,18 @@
     // Forslag legen allerede har tatt stilling til, og egne tiltak, beholdes.
     tiltak = tiltak.filter((t) => t.valg || !t.kategori).concat(r.forslag.map((f) => ({
       legemidler: f.legemidler, kategori: f.kategori, alvorlighet: f.alvorlighet,
-      funn: f.funn, begrunnelse: f.begrunnelse, tekst: f.tiltak, besluttet: f.tiltak, senere: f.senere, oppfolging: f.oppfolging, valg: ""
+      funn: f.funn, begrunnelse: f.begrunnelse, tekst: f.tiltak, risiko: f.risiko, oppfolging: f.oppfolging, valg: "", grunner: [],
+      tekster: { utfores: f.tiltak, senere: f.senere || f.tiltak, uendret: f.uendret || (f.legemidler.join(" + ") || f.funn) + ": beholdes uendret." }
     })));
     if (r.behov && (behovForslag || !$("behov").value.trim())) {
-      $("behov").value = r.behov;
+      behovGrunnlag = r.behov.trim();
       behovForslag = true;
     }
     const ut = [boks(r.forslag.length ? r.forslag.length + " forslag. Ta stilling til hvert av dem." : "Claude hadde ingen forslag.")];
     $("kiMangler").replaceChildren();
     if (r.mangler.length) $("kiMangler").append(boks("Opplysninger som ville gjort vurderingen sikrere: " + r.mangler.join("; "), "varsel"));
     $("kiStatus").replaceChildren(...ut);
-    tegnTiltak(); tegnNotat();
+    tegnTiltak(); tegnBehov(); tegnNotat();
   }
 
   /* ---------- kopiere ---------- */
@@ -438,9 +482,12 @@
   $("nyttTiltak").onclick = () => { tiltak.push({ tekst: "", valg: "utfores" }); tegnTiltak(); tegnNotat(); $("tiltak").lastChild.querySelector("textarea").focus(); };
   document.addEventListener("keydown", (e) => {
     if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); if (!e.repeat) kopier(); return; }
-    if (e.ctrlKey || e.metaKey || e.altKey || e.repeat || !/^[123]$/.test(e.key)) return;
+    if (e.ctrlKey || e.metaKey || e.altKey || e.repeat || !/^[1-4a-d]$/i.test(e.key)) return;
     if (e.target.matches("textarea, select, input:not([type=checkbox])")) return;
+    const g = GRUNNER.find(([tast]) => tast === e.key.toUpperCase());
+    if (g) { if (sistUendret && tiltak.includes(sistUendret)) { e.preventDefault(); grunn(sistUendret, g[1]); } return; }
     const t = tiltak[neste()];
+    if (t && !t.kategori && VALG[e.key - 1][0] === "uendret") return;
     if (t) { e.preventDefault(); velg(t, VALG[e.key - 1][0]); }
   });
   // Panelet var alt åpent da legen trykket Alt+L, f.eks. etter pasientbytte.

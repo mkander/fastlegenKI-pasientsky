@@ -175,19 +175,22 @@
   }
 
   /* ---------- krav og takst ---------- */
+  // Har legen svart på alle forslag og beholdt behandlingen, er «ingen endring» svaret.
+  const ingenEndring = (s) => s.tiltak.some((t) => t.valg === "uendret") && s.tiltak.every((t) => t.valg && t.valg !== "utfores");
+
   function krav(s) {
     const mangler = [];
     if (!clean(s.behov)) mangler.push("Vurdering av behov");
     if (!s.konsultert.length) mangler.push("Hvem som er konsultert");
     const utfores = s.tiltak.filter((t) => t.valg === "utfores");
-    if (!utfores.length && !s.ingenTiltak) mangler.push("Iverksatte tiltak (eller kryss av for at ingen endring er nødvendig)");
+    if (!utfores.length && !s.ingenTiltak && !ingenEndring(s)) mangler.push("Iverksatte tiltak (eller kryss av for at ingen endring er nødvendig)");
     const varsler = [];
     const faste = s.meds.filter((m) => m.type === "fast").length;
     const ukjent = s.meds.filter((m) => m.type === "ukjent").length;
     if (faste < 4) varsler.push("Takst 2ld krever minst 4 legemidler i langvarig behandling. " + faste + " er merket som faste" + (ukjent ? ", " + ukjent + " mangler type" : "") + ".");
     if (utfores.length && s.ingenTiltak) varsler.push("Du har både valgt tiltak og krysset av for at ingen endring er nødvendig.");
     const uvalgt = s.tiltak.filter((t) => !t.valg).length;
-    if (uvalgt) varsler.push(uvalgt + " forslag er ikke tatt stilling til. De blir ikke med i notatet.");
+    if (uvalgt) varsler.push(uvalgt + " forslag er ikke tatt stilling til. De blir ikke med i notatet, men risikoen kan stå i behovet.");
     if (s.meds.length && !s.sok.tilgjengelig) varsler.push("Interaksjoner er ikke sjekket i FEST. Det står derfor ikke noe søk i notatet.");
     if (s.bekreft && !s.vurdert.includes("nyrefunksjon")) varsler.push("eGFR eller kreatinin er ikke fylt ut, så nyrefunksjon står ikke som vurdert i notatet.");
     if (!s.samstemt) varsler.push("Legemiddellisten er ikke merket som samstemt.");
@@ -233,6 +236,12 @@
     const utf = s.tiltak.filter((t) => t.valg === "utfores" && clean(t.tekst));
     if (utf.length) { L.push("Tiltak (prioritert):"); utf.forEach((t, i) => L.push(i + 1 + ". " + clean(t.tekst))); }
     else if (s.ingenTiltak) L.push("Tiltak: Ingen endring nødvendig etter gjennomgangen.");
+    else if (ingenEndring(s)) L.push("Tiltak: Ingen endring nå.");
+    const uen = s.tiltak.filter((t) => t.valg === "uendret" && clean(t.tekst));
+    if (uen.length) {
+      L.push("Vurdert, beholdes uendret:");
+      uen.forEach((t) => L.push("- " + clean(t.tekst) + ((t.grunner || []).length ? " Begrunnelse: " + t.grunner.join(", ") + "." : "")));
+    }
     const sen = s.tiltak.filter((t) => t.valg === "senere" && clean(t.tekst));
     if (sen.length) { L.push("Vurderes senere:"); sen.forEach((t) => L.push("- " + clean(t.tekst))); }
     linje("Oppfølging", s.oppfolging);
