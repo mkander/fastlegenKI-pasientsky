@@ -168,7 +168,12 @@ som standard) starter `Alt+L` alt, også for neste pasient når panelet er åpen
    Risikoene i behovet hentes fra forslagene, så notatet svarer på alle. Oppfølging fylles
    ut fra forslagene som utføres, og med kontroller for legemidler som beholdes.
    Claude samler alt om ett legemiddel i ett forslag. Panelet varsler hvis samme
-   legemiddel likevel får ulike svar, eller noe utsettes uten tidspunkt. Tiltak skrives som
+   legemiddel likevel får ulike svar, eller noe utsettes uten tidspunkt.
+   Når alt er fylt ut, leser Claude hele notatet én gang og sier bare fra hvis noe
+   ikke henger sammen. Faste regler kontrollerer det samme uten Claude: alder og antall
+   faste legemidler i behovet, interaksjoner uten beslutning, råd eller betingelser
+   i tiltakene, og tom oppfølging. Kontrollen hindrer aldri kopiering, og er ingen
+   garanti for at notatet godtas av Helfo. Tiltak skrives som
    beslutninger, med egen tekst når de utsettes. Nyrefunksjon står bare som
    vurdert når eGFR eller kreatinin er fylt ut. Claude skriver også teksten om behov. Den
    går rett inn i notatet, og legen kan rette den.
@@ -352,7 +357,10 @@ mottar ingen data. Personvernerklæringen ligger på
 <https://helsekode.no/fastlegeki-pasientsky/personvern/>.
 
 - **Til Anthropic** sendes bare det som trengs for et KI-forslag, og bare når
-  du trykker: pasientens melding (eller innlimt materiale), stikkordene og
+  du ber om det. Unntak: legemiddelgjennomgang kan settes til å vurdere når panelet
+  åpnes, og når du har brukt Claude der, sendes også det ferdige notatet til
+  gjennomlesing uten et ekstra trykk (uten pasientnavn, fødselsnummer og legens navn).
+  For meldinger gjelder: pasientens melding (eller innlimt materiale), stikkordene og
   avsendernavnet. Det sendes direkte fra nettleseren med din egen API-nøkkel.
 - **Overført journaltekst** fra FastlegeKI ligger bare i nettleserens lokale
   lagring. Den slettes etter én time og når Chrome startes på nytt.
