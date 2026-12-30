@@ -240,8 +240,7 @@
     const uten = med.filter((t) => t.valg === "uendret" && t.kategori && !(t.grunner || []).length && !/begrunnelse|fordi/i.test(t.tekst));
     if (uten.length && !s.skrives) ut.push("Uten begrunnelse for at det ikke endres: " + uten.map((t) => (t.legemidler || []).join(" + ") || kort(t)).join("; ") + ". Velg en begrunnelse under forslaget, eller skriv den i teksten.");
     const alt = [s.behov].concat(med.map((t) => t.tekst)).map(clean).join(" ");
-    if (clean(s.blodtrykk) ? /ukjent blodtrykk/i.test(alt) : /blodtrykk|hypoten|hyperten/i.test(alt) && !/(?<!\p{L})bt(?!\p{L})|blodtrykk/iu.test(clean(s.oppfolging) + " " + utfores.map((t) => t.tekst).join(" ")))
-      ut.push(clean(s.blodtrykk) ? "Teksten sier at blodtrykket er ukjent, men det er fylt ut. Rett teksten." : "Blodtrykk har betydning for vurderingen, men er ikke fylt ut. Skriv det under Pasientopplysninger, eller når det skal måles under Oppfølging.");
+    if (clean(s.blodtrykk) && /ukjent blodtrykk/i.test(alt)) ut.push("Teksten sier at blodtrykket er ukjent, men det er fylt ut. Rett teksten.");
     if (clean(s.egfr) && /ukjent nyrefunksjon/i.test(alt)) ut.push("Teksten sier at nyrefunksjonen er ukjent, men eGFR er fylt ut. Rett teksten.");
     if (utfores.length && s.ingenTiltak) ut.push("Du har både valgt tiltak og krysset av for at ingen endring er nødvendig.");
     const alder = /^\d+$/.test(clean(s.alder)) && clean(s.alder);
@@ -262,7 +261,6 @@
     }
     const utenTid = med.filter((t) => t.valg === "senere" && !harTid(t.tekst)).length;
     if (utenTid && !clean(s.oppfolging)) ut.push(utenTid + " punkt under «Vurderes senere» mangler tidspunkt. Skriv når under Oppfølging.");
-    else if (utfores.length && !clean(s.oppfolging)) ut.push("Oppfølging er tom. Skriv hvordan og når tiltakene følges opp.");
     if (utenPasient(s) && s.tiltak.some((t) => t.valg === "uendret" && (t.grunner || []).includes(SAMTALE))) ut.push("Et forslag er begrunnet med samtale, men pasienten er ikke konsultert. Rett det ene.");
     return ut;
   }
@@ -281,7 +279,9 @@
     const uvalgt = s.tiltak.filter((t) => !t.valg).length;
     if (uvalgt) varsler.push(uvalgt + " forslag er ikke tatt stilling til. De blir ikke med i notatet, men risikoen kan stå i behovet.");
     if (s.meds.length && !s.sok.tilgjengelig) varsler.push("Interaksjoner er ikke sjekket i FEST. Det står derfor ikke noe søk i notatet.");
-    if (s.bekreft && !s.vurdert.includes("nyrefunksjon")) varsler.push("eGFR eller kreatinin er ikke fylt ut" + (s.skrives ? ". Har det betydning, fyll det inn eller ta det med i Oppfølging." : ", så nyrefunksjon står ikke som vurdert i notatet."));
+    // Bare opplysning til legen: et svar som mangler her, er oftest tatt, og skal ikke føre til nye prøver.
+    if (s.bekreft && !s.vurdert.includes("nyrefunksjon")) varsler.push("Siste eGFR eller kreatinin er ikke fylt ut. Notatet sier derfor ikke at nyrefunksjonen er vurdert.");
+    if (utfores.length && !clean(s.oppfolging)) varsler.push("Oppfølging er tom. Skal tiltakene følges opp, skriv hvordan og når.");
     if (!s.samstemt) varsler.push("Legemiddellisten er ikke merket som " + (utenPasient(s) ? "kontrollert." : "samstemt."));
     if (/hjemmebesøk|sykebesøk/i.test(s.sted || "")) varsler.push("Takst 2ld kan ikke brukes i forbindelse med sykebesøk.");
     if (utenPasient(s)) {
@@ -366,12 +366,12 @@
       if (nye.length || (oppf && !plan)) ut.push("Lagt til i Oppfølging uten at du har bestemt det: " + (nye.join(", ") || oppf) + ".");
     }
 
-    // Vurderingen skal si hvorfor behandlingen fortsetter. Det som mangler, samles i Oppfølging.
+    // Vurderingen skal si hvorfor behandlingen fortsetter. Det som mangler, vises til legen i panelet.
     const negativ = /kan ikke (vurderes|bedømmes|avklares)|foreligger ikke|(?<!\p{L})mangler(?!\p{L})|(?<!\p{L})uten (egfr|kreatinin|blodtrykk|leverprøver|prøvesvar)/iu;
     const om = vurd.filter((v) => negativ.test(v.tekst)).map((v) => clean(v.tema));
     if (om.length) ut.push("Sier hva som mangler, i stedet for hva som er vurdert: " + om.join("; ") + ".");
     pastander(alt, k).forEach((p) => ut.push("Teksten sier «" + p + "», men det står ikke i grunnlaget. Kontroller at det stemmer, eller stryk det."));
-    // Alder, antall faste og blodtrykk kontrolleres også i teksten Claude skrev.
+    // Alder og antall faste kontrolleres også i teksten Claude skrev.
     return ut.concat(skurrer(Object.assign({}, s, { skrives: true, tiltak: [], interaksjoner: [], ingenTiltak: false, behov: clean(t.behov) + " " + vurdering, oppfolging: oppf + " " + med.map((x) => x.valg === "utfores" ? clean(x.tekst) : "").join(" ") })));
   }
 

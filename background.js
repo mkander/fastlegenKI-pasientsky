@@ -439,8 +439,8 @@ const LMG_SCHEMA = {
           senere: { type: "string", description: "Journaltekst hvis legen utsetter: hva som skal vurderes senere og hvorfor, f.eks. «Nedtrapping av zopiklon pga. fallfare, ved neste kontroll innen 3 måneder.» Ta alltid med når." },
           uendret: { type: "string", description: "Journaltekst hvis legen beholder dagens behandling: hva som er vurdert, og at det ikke endres, f.eks. «Zopiklon videreføres uendret mot søvnvansker, vurdert opp mot fallfare.» Ta med hva legemiddelet brukes mot når det er oppgitt. Skriv ikke at det har effekt. Ved noe nytt: «X startes ikke nå, vurdert pga. …». Ved kontroll: «X tas ikke nå, vurdert pga. …». Ikke dikt opp legens begrunnelse; den legger legen til selv." },
           risiko: { type: "string", description: "Risikoene som teksten i «uendret» nevner, som stikkord uten punktum, til setningen om behov, f.eks. «fallfare ved zopiklon». Høyst 10 ord. Er problemet uklar indikasjon, skriv det." },
-          oppfolging: { type: "string", description: "Kontroll som trengs hvis tiltaket gjennomføres, med tidspunkt, f.eks. «BT om 4 uker». Tom hvis ingen." },
-          oppfolgingUendret: { type: "string", description: "Kontroll som trengs hvis legemiddelet beholdes uendret på tross av risikoen, med tidspunkt, f.eks. «Kreatinin og kalium innen 4 uker». Tom hvis ingen, og ved nytt eller kontroll." }
+          oppfolging: { type: "string", description: "Kontroll som følger direkte av tiltaket, med tidspunkt, f.eks. «Søvn og fall om 4 uker». Prøver bare når de er nødvendige etter endringen. Tom hvis ingen." },
+          oppfolgingUendret: { type: "string", description: "Vanligvis tom. Fylles bare ut når det er en konkret grunn til en ekstra kontroll utover vanlig sykdomskontroll hvis legemiddelet beholdes, med tidspunkt. Tom ved nytt eller kontroll." }
         },
         required: ["legemidler", "kategori", "alvorlighet", "funn", "begrunnelse", "tiltak", "senere", "uendret", "risiko", "oppfolging", "oppfolgingUendret", "gjelder"],
         additionalProperties: false
@@ -449,7 +449,7 @@ const LMG_SCHEMA = {
     behov: { type: "string", description: "Grunnlaget for gjennomgangen, til journalen: alder, antall faste legemidler, relevante sykdommer og plager. Én kort setning. Risikoer og enkeltlegemidler nevnes ikke her; de hentes fra «risiko» i forslagene." },
     mangler: {
       type: "array", items: { type: "string" },
-      description: "Opplysninger som mangler og som ville endret vurderingen. Korte stikkord."
+      description: "Til legen: opplysninger og siste prøvesvar som kan endre valg eller dose, og som legen bør sjekke i journalen, med legemiddelet det gjelder, f.eks. «siste eGFR (dabigatran)». Høyst fire, korte stikkord. Tom liste hvis ingen."
     }
   },
   required: ["behov", "forslag", "mangler"],
@@ -467,8 +467,16 @@ const LMG_PROMPT = `Du er beslutningsstøtte for en norsk fastlege som gjør en 
 - Forskrivningskaskader.
 - Underbehandling ved kjente sykdommer.
 - Nedtrapping eller seponering. Ta med plan når brå stopp er uheldig.
-- Kontroller og prøver som bør tas.
+- Prøver og undersøkelser bare når de kan endre legemiddelvalg eller dose nå. Se egne regler.
 Bruk norske retningslinjer og anerkjente kriterier for eldre (NORGEP, STOPP/START).
+
+# PRØVER OG UNDERSØKELSER
+Dette er en gjennomgang av legemidlene, ikke en årskontroll.
+- De fleste som bruker flere faste legemidler, har tatt blodprøver de siste 6–12 månedene. At et svar ikke står i opplysningene, betyr bare at du ikke ser det, ikke at prøven ikke er tatt. Foreslå derfor aldri en prøve eller måling bare fordi svaret mangler.
+- Kan et svar du ikke ser, endre valg eller dose, skriv det under "mangler", så legen kan sjekke siste svar.
+- Foreslå en ny prøve eller undersøkelse bare når det er en konkret grunn hos denne pasienten: et nytt symptom som kan være en bivirkning, et oppgitt svar som er unormalt eller åpenbart for gammelt, eller en endring som krever kontroll. Si grunnen.
+- Ikke foreslå rutineprøver som lipider, B12, vitamin D, leverprøver, stoffskifte eller HbA1c uten en slik grunn. De hører til vanlig sykdomskontroll.
+- Regn med høyst to eller tre prøver til sammen i alle forslagene, også i oppfølgingen. Ofte er ingen riktig.
 
 # REGLER
 - Bruk bare opplysningene du får. Ikke anta diagnoser, prøvesvar, varighet eller plager som ikke står der. Mangler noe viktig, skriv det under "mangler".
@@ -566,8 +574,8 @@ const LMG_NOTAT_SCHEMA = {
         additionalProperties: false
       }
     },
-    frarades: { type: "array", items: { type: "string" }, description: "Til legen, ikke til journalen, og bare når ingen legemidler endres: forhold der det er vanskelig å forsvare å la være å endre noe nå, også når en manglende prøve gjør det uforsvarlig å fortsette uten svar først. Én setning hver. Ellers tom liste." },
-    mangler: { type: "array", items: { type: "string" }, description: "Til legen, ikke til journalen, og bare når ingen legemidler endres: opplysninger som ville gjort notatet sterkere. Korte stikkord. Ellers tom liste." }
+    frarades: { type: "array", items: { type: "string" }, description: "Til legen, ikke til journalen, og bare når ingen legemidler endres: forhold der det er vanskelig å forsvare å la være å endre noe nå, ikke at et prøvesvar ikke er oppgitt. Én setning hver. Ellers tom liste." },
+    mangler: { type: "array", items: { type: "string" }, description: "Til legen, ikke til journalen, og bare når ingen legemidler endres: opplysninger og siste prøvesvar som kan endre valg eller dose, og som legen bør sjekke, med legemiddelet det gjelder. Høyst fire, korte stikkord. Ellers tom liste." }
   },
   required: ["behov", "vurdering", "oppfolging", "frarades", "mangler"],
   additionalProperties: false
@@ -579,18 +587,18 @@ const LMG_NOTAT_PROMPT = `Du skriver journalnotatet etter en legemiddelgjennomga
 En lege som ikke kjenner pasienten, skal kunne lese notatet én gang og forstå hvorfor gjennomgangen ble gjort, hva som er vurdert, hva som er bestemt, og hvorfor. Notatet skal også dokumentere det takst 2ld krever: behov, vurdering og tiltak. Helfo underkjenner standardfraser uten opplysninger om den enkelte pasienten.
 
 # RØD TRÅD
-- "behov" nevner de viktigste risikoene med stikkord. "vurdering" tar de samme risikoene opp igjen, i samme rekkefølge, og svarer på dem. "oppfolging" sier når de kontrolleres.
+- "behov" nevner de viktigste risikoene med stikkord. "vurdering" tar de samme risikoene opp igjen, i samme rekkefølge, og svarer på dem. "oppfolging" sier hva som skal følges opp, når noe skal det.
 - Ordne vurderingen etter klinisk problem, ikke etter legemiddel eller etter type funn. Legemidler som gir samme risiko eller brukes mot samme plage, står i samme punkt. Alt om ett problem står samlet: risiko, interaksjon, beslutning og hvorfor.
 - Si hver ting ett sted. Et legemiddel hører til i ett punkt, og nevnes i et annet bare når en interaksjon krever det.
 - En interaksjon skrives inn i punktet den gjelder, med begge legemidlene og graden, f.eks. «(FEST: forholdsregler)». Ta ikke med studietall eller forklaring av mekanismen.
 - Skriv hele, korte setninger som henger sammen. Varier dem, så de ikke blir en mal som gjentas.
 
 # HVORFOR
-- Når et legemiddel fortsetter, skriv den faglige grunnen for denne pasienten: hva det brukes mot, hvilken nytte det er ment å gi, hva som kan skje ved å stoppe, eller at risikoen kan følges med kontroll. Velg det argumentet som veier tyngst. Bruk legens egen begrunnelse når den er oppgitt.
+- Når et legemiddel fortsetter, skriv den faglige grunnen for denne pasienten: hva det brukes mot, hvilken nytte det er ment å gi, eller hva som kan skje ved å stoppe. Velg det argumentet som veier tyngst. Bruk legens egen begrunnelse når den er oppgitt.
 - Skriv aldri «vurdert opp mot», «videreføres uendret» eller lignende faste vendinger, heller ikke når de står i beslutningene. Skriv hva vurderingen gikk ut på.
 - Når noe endres, skriv kort hvorfor. Selve tiltaket settes inn ordrett under vurderingen, så dose, varighet og detaljer trenger ikke gjentas.
 - Er indikasjonen ikke oppgitt, skriv den vanligste bruken som «trolig mot …».
-- Skriv ikke «kan ikke vurderes», «mangler», «foreligger ikke», «ukjent» eller «uten eGFR» i behov og vurdering. Skriv heller ikke der at noe er normalt, kontrollert eller lav risiko når opplysningen mangler. Skriv at risikoen følges med kontroll.
+- Skriv ikke «kan ikke vurderes», «mangler», «foreligger ikke», «ukjent» eller «uten eGFR» i behov og vurdering. Skriv heller ikke der at noe er normalt, kontrollert eller lav risiko når opplysningen ikke er oppgitt. Skriv hvorfor behandlingen likevel fortsetter, og nevn kontroll bare når den står i oppfølgingen.
 
 # BESLUTNINGENE ER LÅST
 - Endre, legg til eller utelat aldri et tiltak, et legemiddel, en dose, en prøve eller et tidspunkt. Alle beslutninger skal gå fram av vurderingen.
@@ -621,7 +629,9 @@ const LMG_NOTAT_UENDRET = `
 Legen har bestemt at ingen legemidler endres nå. Det er den eneste beslutningen, og den gjelder alle legemidlene i listen.
 - Hvert legemiddel skal nevnes. De med reell risiko eller uavklart indikasjon får sin egen begrunnelse under problemet de hører til. De andre samles i ett siste punkt med temaet «Øvrige».
 - Alle interaksjoner som er merket «bør unngås» eller «forholdsregler», skal besvares: hvorfor kombinasjonen fortsetter, og hvordan risikoen håndteres.
-- Du foreslår selv "oppfolging": hva som kontrolleres og når, og høyst to forhold som skal føre til ny vurdering. Mangler prøver eller målinger av betydning, skriv «Ikke tilgjengelig ved gjennomgangen, tas nå: …» i "hva" ved det første tidspunktet. Dette er det eneste stedet det står.
+- Du foreslår selv "oppfolging": hva som kontrolleres og når, og høyst to forhold som skal føre til ny vurdering. Hold den kort. Normalt holder det å følge opp nytte og de viktigste bivirkningene ved neste vanlige kontroll.
+- Dette er en gjennomgang av legemidlene, ikke en årskontroll. De fleste med flere faste legemidler har tatt blodprøver de siste 6–12 månedene. At et svar ikke er oppgitt, betyr bare at du ikke ser det. Ta derfor ikke med nye prøver eller målinger bare fordi svaret ikke er oppgitt. Ta dem med bare ved en konkret grunn hos pasienten, og høyst to. Rutineprøver hører til vanlig sykdomskontroll.
+- Kan et svar du ikke ser, endre valg eller dose, skriv det under "mangler", så legen kan sjekke siste svar. Det skal ikke stå i journalteksten.
 - Ikke pynt på et forhold som bør endres. Skriv nøkternt i journalteksten, og si fra til legen under "frarades". Er doseringen uklar, si fra under "mangler".
 - Skriv aldri at alle legemidlene har klar indikasjon hvis én av dem er uklar eller ikke oppgitt.`;
 
@@ -667,7 +677,7 @@ const LMG_SJEKK_PROMPT = `Du leser gjennom et ferdig journalnotat fra en legemid
 - Stil, rekkefølge, ordvalg eller faste ledetekster.
 - Andre behandlingsvalg enn dem legen har tatt.
 - At ingen er konsultert, at ansvarlig mangler, eller regler for takst. Det kontrolleres et annet sted.
-- At manglende prøver og målinger bare står under Oppfølging. Slik skal det være.
+- At det ikke er planlagt prøver eller målinger, eller at siste svar ikke er oppgitt. Legen sjekker det selv.
 - Bagateller. Et godt notat skal gi tom liste.
 
 # REGLER

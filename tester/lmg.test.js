@@ -109,8 +109,7 @@ async function logikk() {
   assert.match(feilI({}, [beh({}), beh({ grunner: ["nylig vurdert"] })]).join("\n"), /Metoprolol står i 2 forslag[\s\S]*Uten begrunnelse for at det ikke endres: Metoprolol\./);
   assert.deepStrictEqual(feilI({}, [beh({ grunner: ["nylig vurdert"] })]), []);
   const bt = (o) => feilI(Object.assign({ behov: "Hypertensjon." }, o)).join();
-  assert.match(bt({}), /Blodtrykk har betydning/);
-  assert.strictEqual(bt({ oppfolging: "BT om 4 uker." }) + bt({ blodtrykk: "140/80" }), "");
+  assert.strictEqual(bt({}) + bt({ blodtrykk: "140/80" }), "", "blodtrykk som ikke er fylt ut, skal ikke presse fram en måling");
   assert.match(bt({ behov: "Ukjent blodtrykk og ukjent nyrefunksjon.", blodtrykk: "140/80", egfr: "60" }), /men det er fylt ut[\s\S]*men eGFR er fylt ut/);
   const kog = (konsultert, o) => K.trengerAndre(Object.assign({ behov: "Kognitiv svikt.", konsultert }, o));
   assert.deepStrictEqual([kog(["pasienten"]), kog(["pasienten", "pårørende"]), kog(["pasienten"], { andreVurdert: true }), kog(["pasienten"], { behov: "KOLS" })], [true, false, false, false]);
@@ -120,7 +119,8 @@ async function logikk() {
   assert.match(plan({ oppfolging: "", bestilt: true }), /Tiltak: Legemidlene endres ikke nå\.\n/);
   assert.match(feilI({}, u("Metoprolol bør reduseres.")).join(), /skrevet som et råd/);
   assert.match(feilI({}, u("Metoprolol reduseres etter avsluttet kur.")).join(), /er betinget/);
-  assert.match(feilI({ oppfolging: "" }, u("Metoprolol reduseres.")).join(), /Oppfølging er tom/);
+  assert.deepStrictEqual(feilI({ oppfolging: "" }, u("Metoprolol reduseres.")), []);
+  assert.match(K.krav(henger(u("Metoprolol reduseres."), { oppfolging: "" })).varsler.join(), /Oppfølging er tom/);
   const par = { interaksjoner: [{ a: "Warfarin", b: "Ibuprofen tab", grad: 1, med: true, tekst: "x" }] };
   assert.match(feilI(par, u("Metoprolol reduseres.")).join(), /Warfarin \+ Ibuprofen tab er ikke besvart/);
   assert.deepStrictEqual(feilI(par, u("Ibuprofen seponeres pga. blødningsfare med warfarin.")), []);
@@ -238,7 +238,7 @@ async function nettleser() {
             vurdering: [{ tema: "Blødning", tekst: "Warfarin videreføres som blodfortynnende. Kombinasjonen med ibuprofen (FEST: bør unngås) brukes sjelden, og blødningsfaren følges med INR.", beslutninger: [] },
               { tema: "Søvn og fallfare", tekst: "Zopiklon fortsetter fordi brå stopp kan gi forverring. Pasienten ønsker dette.", beslutninger: [] },
               { tema: "Øvrige", tekst: "Metoprolol og paracetamol/kodein fortsetter som før.", beslutninger: [] }],
-            oppfolging: [{ naar: "Innen 2 uker", hva: "Ikke tilgjengelig ved gjennomgangen, tas nå: INR og BT" }], frarades: ["Ibuprofen sammen med warfarin gir høy blødningsfare."], mangler: ["INR"] });
+            oppfolging: [{ naar: "Innen 2 uker", hva: "INR og blødning" }], frarades: ["Ibuprofen sammen med warfarin gir høy blødningsfare."], mangler: ["INR"] });
         }
         sendt = r.request().postData(); kall++;
         return r.fulfill({ json: { stop_reason: "end_turn", content: [{ type: "text", text: JSON.stringify({ behov: "78 år med fem legemidler og fallfare.",
@@ -448,10 +448,10 @@ async function nettleser() {
     await p.click("#ingen");
     await p.waitForSelector("#ferdigStatus .ok");
     const nf = await p.inputValue("#ferdig");
-    for (const x of ["Behov: 78 år med fire faste", "Gjennomført: på legekontoret med pasienten til stede\nKonsultert: pasienten", "samstemt", "KI-utkast (Claude), vurdert av lege", "Vurdering:\n- Blødning: Warfarin videreføres", "Tiltak: Legemidlene endres ikke nå. Oppfølging er planlagt, se under.", "- Øvrige: Metoprolol", "Oppfølging: Innen 2 uker: Ikke tilgjengelig ved gjennomgangen, tas nå: INR og BT.", "Ansvarlig: Test Lege"]) assert.ok(nf.includes(x), x + "\n" + nf);
+    for (const x of ["Behov: 78 år med fire faste", "Gjennomført: på legekontoret med pasienten til stede\nKonsultert: pasienten", "samstemt", "KI-utkast (Claude), vurdert av lege", "Vurdering:\n- Blødning: Warfarin videreføres", "Tiltak: Legemidlene endres ikke nå. Oppfølging er planlagt, se under.", "- Øvrige: Metoprolol", "Oppfølging: Innen 2 uker: INR og blødning.", "Ansvarlig: Test Lege"]) assert.ok(nf.includes(x), x + "\n" + nf);
     assert.strictEqual((await p.evaluate(() => window.kopiert)).pop(), nf);
     const vf = await p.textContent("#ferdigVarsler");
-    assert.match(vf, /Vurder endring likevel: Ibuprofen[\s\S]*Teksten sier «Pasienten ønsker»[\s\S]*sterkere: INR/);
+    assert.match(vf, /Vurder endring likevel: Ibuprofen[\s\S]*Teksten sier «Pasienten ønsker»[\s\S]*Sjekk gjerne i journalen: INR/);
     assert.ok(!/Testesen|Kari|01015012345|HEMMELIG|Test Lege/.test(uendretSendt.concat(lest).join()), "navn sendes ikke");
     await p.waitForFunction(() => /Gjennomlest uten merknader/.test(document.querySelector("#ferdigVarsler").textContent));
     assert.ok(await p.isHidden("#kopier") && await p.isHidden("#tiltak"), "bare ett notat vises");
@@ -490,7 +490,7 @@ async function nettleser() {
     assert.strictEqual(await p.locator("#tiltak .kort").count(), 0);
     assert.deepStrictEqual([await p.inputValue("#alder"), await p.inputValue("#kjonn")], ["66", "Mann"]);
 
-    // Automatikk: av gjør Alt+L ingenting i et åpent panel. På henter og vurderer
+    // Automatikk: av gjør Alt+M ingenting i et åpent panel. På henter og vurderer
     // én gang per pasient.
     const altL = async () => {
       await sw.evaluate(async (f) => { const t = await chrome.tabs.get(f); await chrome.runtime.sendMessage({ action: "flkLmgAapnet", vindu: t.windowId }).catch(() => {}); }, fane);

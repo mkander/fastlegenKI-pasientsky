@@ -581,7 +581,7 @@
     }
     const ut = [boks(r.forslag.length ? r.forslag.length + " forslag. Ta stilling til hvert av dem." : "Claude hadde ingen forslag.")];
     $("kiMangler").replaceChildren();
-    if (r.mangler.length) $("kiMangler").append(boks("Opplysninger som ville gjort vurderingen sikrere: " + r.mangler.join("; "), "varsel"));
+    if (r.mangler.length) $("kiMangler").append(boks("Sjekk gjerne i journalen: " + r.mangler.join("; ") + ".", "varsel"));
     $("kiStatus").replaceChildren(...ut);
     tegnTiltak(); tegnBehov(); tegnNotat();
   }
@@ -652,7 +652,7 @@
       $("ferdig").value = $("ferdig").value.replace(/^Konsultert: .*$/m, (l) => l + ". Det er vurdert som ikke nødvendig å innhente opplysninger fra andre");
       kopier("ferdig", "ferdigStatus");
     }));
-    if (r.mangler.length) ut.push(boks("Ville gjort notatet sterkere: " + r.mangler.join("; ") + ". Fyll ut under Pasientopplysninger og trykk på knappen igjen.", "varsel"));
+    if (r.mangler.length) ut.push(boks("Sjekk gjerne i journalen: " + r.mangler.join("; ") + ". Skal det med i notatet, fyll det ut under Pasientopplysninger og trykk på knappen igjen.", "varsel"));
     K.krav(n).varsler.forEach((x) => ut.push(boks(x, "varsel")));
     $("ferdigVarsler").replaceChildren(...ut);
     await kopier("ferdig", "ferdigStatus");
@@ -789,7 +789,7 @@
     if (t && !t.kategori && VALG[e.key - 1][0] === "uendret") return;
     if (t) { e.preventDefault(); velg(t, VALG[e.key - 1][0]); }
   });
-  // Panelet var alt åpent da legen trykket Alt+L, f.eks. etter pasientbytte.
+  // Panelet var alt åpent da legen trykket Alt+M, f.eks. etter pasientbytte.
   chrome.runtime.onMessage.addListener((m) => {
     if (!m || m.action !== "flkLmgAapnet") return;
     chrome.windows.getCurrent().then((w) => { if (w.id === m.vindu) startSelv(); });
