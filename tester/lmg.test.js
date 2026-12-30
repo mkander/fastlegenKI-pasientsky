@@ -87,13 +87,15 @@ async function logikk() {
   assert.strictEqual(K.motsigelser([til({ legemidler: ["Paracetamol, Kodein"], valg: "utfores" }), til({ legemidler: ["Kodein/paracetamol"] })]).length, 1);
   // Notat uten endringer: alt skal være omtalt, og påstander uten grunnlag varsles.
   const uendret = (o, kilde) => K.kontrollUendret(henger([til({ legemidler: ["Marevan"], tekst: "Marevan beholdes pga. slagrisiko." }), til({ tekst: "Metoprolol, Levaxin og Zopiklon beholdes." })],
-    Object.assign({ meds: fire, behov: "Fire faste legemidler.", konklusjon: "Nytten vurderes som større.", oppfolging: "INR om 4 uker.", interaksjoner: [] }, o)), kilde || "");
+    Object.assign({ meds: fire, behov: "Fire faste legemidler.", oppfolging: "INR om 4 uker.", interaksjoner: [] }, o)), kilde || "");
   assert.deepStrictEqual(uendret({}), []);
   assert.match(uendret({ meds: fire.concat(m("Ukjentomab")), behov: "" }).join(), /Ikke omtalt i vurderingen: Ukjentomab/);
+  const svart = [{ a: "Ukjentomab", b: "Marevan", grad: 2, svar: "Beholdes pga. slagrisiko." }];
+  assert.deepStrictEqual(uendret({ meds: fire.concat(m("Ukjentomab")), interaksjoner: svart, behov: "Fallfare." }), [], "begrunnet under interaksjonen er nok");
   assert.match(uendret({ oppfolging: "INR kontrolleres." }).join(), /mangler tidspunkt/);
   const pst = "Pasienten opplyser god effekt, og prøver er bestilt.";
-  assert.strictEqual(uendret({ konklusjon: pst }).length, 3, uendret({ konklusjon: pst }).join());
-  assert.deepStrictEqual(uendret({ konklusjon: "God effekt." }, "Smerter, god effekt av tabletter"), []);
+  assert.strictEqual(uendret({ behov: pst }).length, 3, uendret({ behov: pst }).join());
+  assert.deepStrictEqual(uendret({ behov: "God effekt." }, "Smerter, god effekt av tabletter"), []);
   const beh = (o) => til(Object.assign({ kategori: "Bivirkning", legemidler: ["Metoprolol"], tekst: "Metoprolol videreføres uendret." }, o));
   assert.match(feilI({}, [beh({}), beh({ grunner: ["nylig vurdert"] })]).join("\n"), /Metoprolol står i 2 forslag[\s\S]*Uten begrunnelse for at det ikke endres: Metoprolol\./);
   assert.deepStrictEqual(feilI({}, [beh({ grunner: ["nylig vurdert"] })]), []);
@@ -216,7 +218,7 @@ async function nettleser() {
             vurderinger: [{ legemidler: ["Warfarin"], tekst: "Warfarin beholdes som blodfortynnende. INR foreligger ikke i grunnlaget og kontrolleres." }, { legemidler: ["Metoprolol"], tekst: "Metoprolol beholdes mot hypertensjon, vurdert opp mot KOLS." },
               { legemidler: ["Zopiklon"], tekst: "Zopiklon beholdes for søvn, vurdert opp mot fallfare. Pasienten ønsker dette." }, { legemidler: ["Paracetamol, Kodein", "Ibuprofen"], tekst: "Smertestillende beholdes." }],
             interaksjoner: [{ nr: 1, vurdering: "Kombinasjonen beholdes ved sjelden bruk, og blødning følges opp." }],
-            konklusjon: "Nytten vurderes samlet som større enn risikoen.", oppfolging: "INR og BT innen 2 uker.", frarades: ["Ibuprofen sammen med warfarin gir høy blødningsfare."], mangler: ["INR"] }) }] } });
+            oppfolging: "INR og BT innen 2 uker.", frarades: ["Ibuprofen sammen med warfarin gir høy blødningsfare."], mangler: ["INR"] }) }] } });
         }
         sendt = r.request().postData(); kall++;
         return r.fulfill({ json: { stop_reason: "end_turn", content: [{ type: "text", text: JSON.stringify({ behov: "78 år med fem legemidler og fallfare.",
@@ -399,7 +401,7 @@ async function nettleser() {
     await p.click("#ingen");
     await p.waitForSelector("#ferdigStatus .ok");
     const nf = await p.inputValue("#ferdig");
-    for (const x of ["Behov: 78 år med fire faste", "Gjennomført: på legekontoret med pasienten til stede\nKonsultert: pasienten", "samstemt", "Vurdert: indikasjon", "KI-utkast (Claude), vurdert av lege", "(bør unngås). Vurdering: Kombinasjonen beholdes", "Samlet vurdering: Nytten", "Tiltak: Legemidlene endres ikke nå. Oppfølging er planlagt, se under.", "- Metoprolol beholdes mot hypertensjon", "Oppfølging: INR og BT innen 2 uker.", "Ansvarlig: Test Lege"]) assert.ok(nf.includes(x), x + "\n" + nf);
+    for (const x of ["Behov: 78 år med fire faste", "Gjennomført: på legekontoret med pasienten til stede\nKonsultert: pasienten", "samstemt", "Vurdert: indikasjon", "KI-utkast (Claude), vurdert av lege", "- Warfarin + Ibuprofen (bør unngås): Kombinasjonen beholdes", "Tiltak: Legemidlene endres ikke nå. Oppfølging er planlagt, se under.", "- Metoprolol beholdes mot hypertensjon", "Oppfølging: INR og BT innen 2 uker.", "Ansvarlig: Test Lege"]) assert.ok(nf.includes(x), x + "\n" + nf);
     assert.strictEqual((await p.evaluate(() => window.kopiert)).pop(), nf);
     const vf = await p.textContent("#ferdigVarsler");
     assert.match(vf, /Vurder endring likevel: Ibuprofen[\s\S]*Teksten sier «Pasienten ønsker»[\s\S]*sterkere: INR/);
