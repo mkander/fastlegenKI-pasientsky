@@ -90,6 +90,9 @@ async function logikk() {
     Object.assign({ meds: fire, behov: "Fire faste legemidler.", oppfolging: "INR om 4 uker.", interaksjoner: [] }, o)), kilde || "");
   assert.deepStrictEqual(uendret({}), []);
   assert.match(uendret({ meds: fire.concat(m("Ukjentomab")), behov: "" }).join(), /Ikke omtalt i vurderingen: Ukjentomab/);
+  const neg = [til({ legemidler: ["Marevan"], tekst: "Marevan beholdes, men kan ikke vurderes uten INR." }), til({ tekst: "Metoprolol, Levaxin og Zopiklon beholdes." })];
+  assert.match(uendret({ tiltak: neg }).join(), /i stedet for hvorfor det fortsetter: Marevan\./);
+  assert.deepStrictEqual(uendret({ oppfolging: "Ikke tilgjengelig ved gjennomgangen, tas innen 2 uker: INR." }), []);
   const svart = [{ a: "Ukjentomab", b: "Marevan", grad: 2, svar: "Beholdes pga. slagrisiko." }];
   assert.deepStrictEqual(uendret({ meds: fire.concat(m("Ukjentomab")), interaksjoner: svart, behov: "Fallfare." }), [], "begrunnet under interaksjonen er nok");
   assert.match(uendret({ oppfolging: "INR kontrolleres." }).join(), /mangler tidspunkt/);
@@ -215,10 +218,10 @@ async function nettleser() {
           uendretSendt.push(r.request().postData());
           return r.fulfill({ json: { stop_reason: "end_turn", content: [{ type: "text", text: JSON.stringify({
             behov: "78 år med fire faste legemidler, KOLS og fallfare.",
-            vurderinger: [{ legemidler: ["Warfarin"], tekst: "Warfarin beholdes som blodfortynnende. INR foreligger ikke i grunnlaget og kontrolleres." }, { legemidler: ["Metoprolol"], tekst: "Metoprolol beholdes mot hypertensjon, vurdert opp mot KOLS." },
+            vurderinger: [{ legemidler: ["Warfarin"], tekst: "Warfarin videreføres som blodfortynnende; blødningsfaren følges med INR." }, { legemidler: ["Metoprolol"], tekst: "Metoprolol beholdes mot hypertensjon, vurdert opp mot KOLS." },
               { legemidler: ["Zopiklon"], tekst: "Zopiklon beholdes for søvn, vurdert opp mot fallfare. Pasienten ønsker dette." }, { legemidler: ["Paracetamol, Kodein", "Ibuprofen"], tekst: "Smertestillende beholdes." }],
             interaksjoner: [{ nr: 1, vurdering: "Kombinasjonen beholdes ved sjelden bruk, og blødning følges opp." }],
-            oppfolging: "INR og BT innen 2 uker.", frarades: ["Ibuprofen sammen med warfarin gir høy blødningsfare."], mangler: ["INR"] }) }] } });
+            oppfolging: "Ikke tilgjengelig ved gjennomgangen, tas innen 2 uker: INR og BT.", frarades: ["Ibuprofen sammen med warfarin gir høy blødningsfare."], mangler: ["INR"] }) }] } });
         }
         sendt = r.request().postData(); kall++;
         return r.fulfill({ json: { stop_reason: "end_turn", content: [{ type: "text", text: JSON.stringify({ behov: "78 år med fem legemidler og fallfare.",
@@ -401,7 +404,7 @@ async function nettleser() {
     await p.click("#ingen");
     await p.waitForSelector("#ferdigStatus .ok");
     const nf = await p.inputValue("#ferdig");
-    for (const x of ["Behov: 78 år med fire faste", "Gjennomført: på legekontoret med pasienten til stede\nKonsultert: pasienten", "samstemt", "Vurdert: indikasjon", "KI-utkast (Claude), vurdert av lege", "- Warfarin + Ibuprofen (bør unngås): Kombinasjonen beholdes", "Tiltak: Legemidlene endres ikke nå. Oppfølging er planlagt, se under.", "- Metoprolol beholdes mot hypertensjon", "Oppfølging: INR og BT innen 2 uker.", "Ansvarlig: Test Lege"]) assert.ok(nf.includes(x), x + "\n" + nf);
+    for (const x of ["Behov: 78 år med fire faste", "Gjennomført: på legekontoret med pasienten til stede\nKonsultert: pasienten", "samstemt", "Vurdert: indikasjon", "KI-utkast (Claude), vurdert av lege", "- Warfarin + Ibuprofen (bør unngås): Kombinasjonen beholdes", "Tiltak: Legemidlene endres ikke nå. Oppfølging er planlagt, se under.", "- Metoprolol beholdes mot hypertensjon", "Oppfølging: Ikke tilgjengelig ved gjennomgangen, tas innen 2 uker: INR og BT.", "Ansvarlig: Test Lege"]) assert.ok(nf.includes(x), x + "\n" + nf);
     assert.strictEqual((await p.evaluate(() => window.kopiert)).pop(), nf);
     const vf = await p.textContent("#ferdigVarsler");
     assert.match(vf, /Vurder endring likevel: Ibuprofen[\s\S]*Teksten sier «Pasienten ønsker»[\s\S]*sterkere: INR/);

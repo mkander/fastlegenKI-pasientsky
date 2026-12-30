@@ -161,7 +161,8 @@ som standard) starter `Alt+L` alt, også for neste pasient når panelet er åpen
    **Ingen endringer: skriv og kopier notat** øverst er for når alle legemidlene
    beholdes. Ett klikk henter journalen ved behov, og Claude skriver kort om behovet,
    hvorfor legemidler med risiko og interaksjoner beholdes, og en plan. Legemidler
-   uten særskilt risiko samles på én linje. Notatet kopieres, og kan rettes i panelet. Panelet sier fra når teksten
+   uten særskilt risiko samles på én linje. Prøver og målinger som mangler, står bare
+   under Oppfølging. Notatet kopieres, og kan rettes i panelet. Panelet sier fra når teksten
    påstår noe som ikke står i grunnlaget, når et legemiddel ikke er omtalt, og når
    Claude mener noe likevel bør endres. Klikket er legens bekreftelse på det som
    står under knappen. Standard er på kontoret med pasienten til stede.

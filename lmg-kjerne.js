@@ -308,6 +308,10 @@
     const glemt = s.meds.filter((m) => !s.tiltak.some((t) => (t.legemidler || []).some((l) => virkestoff(l) === virkestoff(m.navn)) || nevnt(clean(t.tekst).toLowerCase(), m.navn)) &&
       !s.interaksjoner.some((i) => clean(i.svar) && (i.a === m.navn || i.b === m.navn)));
     if (glemt.length) ut.push("Ikke omtalt i vurderingen: " + glemt.map((m) => m.navn).join("; ") + ".");
+    // Linjene skal si hvorfor behandlingen fortsetter. Det som mangler, samles i Oppfølging.
+    const negativ = /kan ikke (vurderes|bedømmes|avklares)|foreligger ikke|(?<!\p{L})mangler(?!\p{L})|(?<!\p{L})uten (egfr|kreatinin|blodtrykk|leverprøver|prøvesvar)/iu;
+    const om = s.tiltak.filter((t) => negativ.test(t.tekst)).map((t) => (t.legemidler || []).join(" + ")).concat(s.interaksjoner.filter((i) => negativ.test(i.svar || "")).map((i) => i.a + " + " + i.b)).filter(Boolean);
+    if (om.length) ut.push("Sier hva som mangler, i stedet for hvorfor det fortsetter: " + om.join("; ") + ".");
     if (!clean(s.oppfolging)) ut.push("Oppfølging er tom.");
     else if (!harTid(s.oppfolging)) ut.push("Oppfølgingen mangler tidspunkt.");
     const tekst = [s.behov, s.oppfolging].concat(s.tiltak.map((t) => t.tekst), s.interaksjoner.map((i) => i.svar || "")).join("\n");
