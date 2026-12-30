@@ -194,13 +194,20 @@
   // Er pasienten ikke spurt, sier notatet hvor opplysningen kommer fra.
   const grunnTekst = (g, s) => (g === EFFEKT && utenPasient(s) ? g + " ut fra kildene" : g);
 
+  // «Marevan (Warfarin) 2,5 mg», «Warfarin» og «Paracetamol, Kodein»/«paracetamol/kodein»:
+  // samme legemiddel skrevet på ulike måter gir samme nøkkel.
+  const virkestoff = (n) => {
+    const p = clean(n).match(/\((\p{L}[^)]*)\)/u);
+    return (p ? p[1] : clean(n)).toLowerCase().replace(/\s+[(\d].*$/, "").split(/\s*[,/+]\s*/).sort().join(",");
+  };
+
   // Samme legemiddel med ulike svar, f.eks. både redusert og uendret.
   function motsigelser(tiltak) {
     const per = new Map();
     for (const t of tiltak) {
       if (!t.valg || t.valg === "nei" || (t.gjelder && t.gjelder !== "legemiddel")) continue;
       for (const n of t.legemidler || []) {
-        const k = clean(n).toLowerCase().replace(/\s+[(\d].*$/, "") || clean(n).toLowerCase();
+        const k = virkestoff(n);
         if (!per.has(k)) per.set(k, { navn: clean(n), valg: new Set() });
         per.get(k).valg.add(t.valg);
       }
@@ -210,8 +217,8 @@
   const harTid = (t) => /\d|(?<!\p{L})(neste|innen|uker?|måned(er)?|år|årlig|årskontroll|våren|sommeren|høsten|vinteren)(?!\p{L})/iu.test(t.replace(/\d+([.,]\d+)?\s*(mg|g|mikrog|ml|ie|%)/gi, ""));
 
   const TALL = ["null", "ett", "to", "tre", "fire", "fem", "seks", "sju", "åtte", "ni", "ti", "elleve", "tolv"];
-  // Første ord i navnet, så «Marevan 2,5 mg» kjennes igjen i løpende tekst.
-  const stamme = (n) => clean(n).toLowerCase().split(/[\s,(]/)[0];
+  // Løpende tekst kan bruke merkenavnet eller et av virkestoffene.
+  const nevnt = (tekst, n) => clean(n).toLowerCase().split(/[,()/+]/).map((d) => d.trim().split(/\s/)[0]).some((d) => /^\p{L}{4,}/u.test(d) && tekst.includes(d));
 
   // Kan pasienten trolig ikke gi alle opplysningene selv, og er ingen andre
   // spurt, skal legen ta stilling til om det trengs (vilkår i takst 2ld).
@@ -226,8 +233,8 @@
     const kort = (t) => "«" + (clean(t.tekst).length > 60 ? clean(t.tekst).slice(0, 57) + "…" : clean(t.tekst)) + "»";
     motsigelser(s.tiltak).forEach((n) => ut.push(n + " har fått ulike svar i to forslag. Rett det ene, så notatet ikke motsier seg selv."));
     const antall = new Map();
-    for (const t of med) if (!t.gjelder || t.gjelder === "legemiddel") for (const l of new Set((t.legemidler || []).map(clean))) antall.set(l, (antall.get(l) || new Set()).add(t));
-    for (const [l, i] of antall) if (i.size > 1 && new Set(Array.from(i, (t) => t.valg)).size === 1) ut.push(l + " står i " + i.size + " forslag. Samle det du vil ha med i ett, og utelat resten.");
+    for (const t of med) if (!t.gjelder || t.gjelder === "legemiddel") for (const l of (t.legemidler || [])) { const k = virkestoff(l); if (!antall.has(k)) antall.set(k, { navn: clean(l), i: new Set() }); antall.get(k).i.add(t); }
+    for (const { navn, i } of antall.values()) if (i.size > 1 && new Set(Array.from(i, (t) => t.valg)).size === 1) ut.push(navn + " står i " + i.size + " forslag. Samle det du vil ha med i ett, og utelat resten.");
     const uten = med.filter((t) => t.valg === "uendret" && t.kategori && !(t.grunner || []).length && !/begrunnelse|fordi/i.test(t.tekst));
     if (uten.length) ut.push("Uten begrunnelse for at det ikke endres: " + uten.map((t) => (t.legemidler || []).join(" + ") || kort(t)).join("; ") + ". Velg en begrunnelse under forslaget, eller skriv den i teksten.");
     const alt = [s.behov].concat(med.map((t) => t.tekst)).map(clean).join(" ");
@@ -245,7 +252,7 @@
     const tekster = med.map((t) => (clean(t.tekst) + " " + (t.legemidler || []).join(" ")).toLowerCase());
     for (const i of s.interaksjoner || []) {
       if (!i.a || i.ok || !(i.grad <= 2)) continue;
-      if (!tekster.some((t) => t.includes(stamme(i.a)) && t.includes(stamme(i.b)))) ut.push("Interaksjonen " + i.a + " + " + i.b + " er ikke besvart. Skriv den inn i et forslag, eller kryss av under Interaksjoner for at den er vurdert.");
+      if (!tekster.some((t) => nevnt(t, i.a) && nevnt(t, i.b))) ut.push("Interaksjonen " + i.a + " + " + i.b + " er ikke besvart. Skriv den inn i et forslag, eller kryss av under Interaksjoner for at den er vurdert.");
     }
     for (const t of utfores) {
       if (/(?<!\p{L})(foreslår|foreslås|anbefaler|anbefales|bør)(?!\p{L})/iu.test(t.tekst)) ut.push(kort(t) + " er skrevet som et råd, ikke som noe som er bestemt.");

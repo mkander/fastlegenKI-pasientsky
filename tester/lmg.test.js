@@ -77,6 +77,14 @@ async function logikk() {
   assert.deepStrictEqual(feilI({ behov: "78 år med fire faste legemidler, hjerteinfarkt for 12 år siden.", alder: "78" }), []);
   assert.match(feilI({ behov: "68 år med 5 faste legemidler.", alder: "78" }).join(), /68 år\) er en annen[\s\S]*sier 5 faste legemidler, men 4/);
   assert.match(feilI({ meds: fire.slice(1) }).join(), /krever minst 4/);
+  const u = (tekst) => [til({ valg: "utfores", tekst })];
+  // Listen har merkenavn med virkestoff i parentes, teksten bruker gjerne bare virkestoffet.
+  const navn = { interaksjoner: [{ a: "Marevan (Warfarin)", b: "Ibux (Ibuprofen)", grad: 2, med: true, tekst: "x" }] };
+  assert.deepStrictEqual(feilI(navn, u("Ibuprofen seponeres pga. blødningsfare med warfarin.")), []);
+  assert.match(feilI(navn, u("Ibuprofen seponeres pga. magesmerter.")).join(), /er ikke besvart/);
+  assert.deepStrictEqual(K.motsigelser([til({ legemidler: ["Marevan (Warfarin) 2,5 mg"], valg: "utfores" }), til({ legemidler: ["Warfarin"] })]), ["Marevan (Warfarin) 2,5 mg"]);
+  assert.deepStrictEqual(K.motsigelser([til({ legemidler: ["Paracetamol, Kodein"], valg: "utfores" }), til({ legemidler: ["Paracetamol"] })]), []);
+  assert.strictEqual(K.motsigelser([til({ legemidler: ["Paracetamol, Kodein"], valg: "utfores" }), til({ legemidler: ["Kodein/paracetamol"] })]).length, 1);
   const beh = (o) => til(Object.assign({ kategori: "Bivirkning", legemidler: ["Metoprolol"], tekst: "Metoprolol videreføres uendret." }, o));
   assert.match(feilI({}, [beh({}), beh({ grunner: ["nylig vurdert"] })]).join("\n"), /Metoprolol står i 2 forslag[\s\S]*Uten begrunnelse for at det ikke endres: Metoprolol\./);
   assert.deepStrictEqual(feilI({}, [beh({ grunner: ["nylig vurdert"] })]), []);
@@ -90,7 +98,6 @@ async function logikk() {
   assert.match(plan({}), /Tiltak: Legemidlene endres ikke nå\. Oppfølging er planlagt, se under\.\n/);
   assert.match(plan({ bestilt: true }), /Kontrollene under Oppfølging er bestilt eller satt opp\./);
   assert.match(plan({ oppfolging: "", bestilt: true }), /Tiltak: Legemidlene endres ikke nå\.\n/);
-  const u = (tekst) => [til({ valg: "utfores", tekst })];
   assert.match(feilI({}, u("Metoprolol bør reduseres.")).join(), /skrevet som et råd/);
   assert.match(feilI({}, u("Metoprolol reduseres etter avsluttet kur.")).join(), /er betinget/);
   assert.match(feilI({ oppfolging: "" }, u("Metoprolol reduseres.")).join(), /Oppfølging er tom/);
