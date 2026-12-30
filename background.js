@@ -533,7 +533,7 @@ async function legemiddelgjennomgang(d, uendret) {
 const LMG_UENDRET_SCHEMA = {
   type: "object",
   properties: {
-    behov: { type: "string", description: "Hvorfor gjennomgangen var medisinsk nødvendig: alder, antall faste legemidler, relevante sykdommer og plager, og de viktigste risikoene som stikkord. Én til to setninger, høyst 45 ord. Ingen forklaring av risikoene her." },
+    behov: { type: "string", description: "Hvorfor gjennomgangen var medisinsk nødvendig: alder, antall faste legemidler, relevante sykdommer og plager, og de to eller tre viktigste risikoene som stikkord, aldri flere. Én til to setninger, høyst 40 ord. Risikoene som nevnes, skal ha et svar under legemidlene eller interaksjonene. Ingen forklaring av risikoene her." },
     vurderinger: {
       type: "array",
       description: "Viktigst først. Ett punkt for hvert legemiddel med reell risiko eller uavklart indikasjon, og ett felles punkt til slutt for resten. Hvert legemiddel står i høyst ett punkt. Et legemiddel som er ferdig begrunnet under «interaksjoner», utelates her.",
@@ -541,7 +541,7 @@ const LMG_UENDRET_SCHEMA = {
         type: "object",
         properties: {
           legemidler: { type: "array", items: { type: "string" }, description: "Navn, skrevet som i listen." },
-          tekst: { type: "string", description: "Journaltekst, én setning på høyst 25 ord: virkestoffet, hva det brukes mot, risikoen som er vurdert, og hvorfor det beholdes. F.eks. «Zopiklon (søvnvansker): beholdes tross fallfare fordi brå stopp kan gi forverret søvn.» Fellespunktet: «X, Y og Z: beholdes, ingen særskilt risiko funnet.»" }
+          tekst: { type: "string", description: "Journaltekst, én setning på høyst 25 ord: virkestoffet, så grunnen til å fortsette, og til slutt hovedrisikoen og hvordan den håndteres. F.eks. «Zopiklon: videreføres mot søvnvansker, der brå stopp kan gi forverring; fallfaren følges ved kontroll.» Ikke skriv hva som mangler eller ikke kan vurderes. Fellespunktet: «X, Y og Z: beholdes, ingen særskilt risiko funnet.»" }
         },
         required: ["legemidler", "tekst"],
         additionalProperties: false
@@ -554,14 +554,14 @@ const LMG_UENDRET_SCHEMA = {
         type: "object",
         properties: {
           nr: { type: "integer" },
-          vurdering: { type: "string", description: "Risikoen med noen få ord, og hvorfor kombinasjonen beholdes. Én setning, høyst 25 ord. Kontrollene står bare i oppfølgingen." }
+          vurdering: { type: "string", description: "Først hvorfor kombinasjonen beholdes, så risikoen og hvordan den håndteres, med noen få ord. Én setning, høyst 25 ord. Ikke skriv hva som mangler eller ikke kan vurderes." }
         },
         required: ["nr", "vurdering"],
         additionalProperties: false
       }
     },
-    oppfolging: { type: "string", description: "Hva som kontrolleres og når, som en kort liste i løpende tekst, og høyst to forhold som skal føre til ny vurdering. Høyst 45 ord. Prøver og målinger som mangler i grunnlaget og har betydning, står her med tidspunkt." },
-    frarades: { type: "array", items: { type: "string" }, description: "Til legen, ikke til journalen: forhold der det er vanskelig å forsvare å la være å endre noe nå. Én setning hver. Tom liste hvis ingen." },
+    oppfolging: { type: "string", description: "Hva som kontrolleres og når, som en kort liste i løpende tekst, og høyst to forhold som skal føre til ny vurdering. Høyst 45 ord. Mangler prøver eller målinger av betydning, begynn med «Ikke tilgjengelig ved gjennomgangen, tas innen …: …». Dette er det eneste stedet det står." },
+    frarades: { type: "array", items: { type: "string" }, description: "Til legen, ikke til journalen: forhold der det er vanskelig å forsvare å la være å endre noe nå, også når en manglende prøve gjør det uforsvarlig å fortsette uten svar først. Én setning hver. Tom liste hvis ingen." },
     mangler: { type: "array", items: { type: "string" }, description: "Til legen, ikke til journalen: opplysninger som ville gjort notatet sterkere. Korte stikkord." }
   },
   required: ["behov", "vurderinger", "interaksjoner", "oppfolging", "frarades", "mangler"],
@@ -574,10 +574,11 @@ const LMG_UENDRET_PROMPT = `Du skriver journaltekst for en norsk fastlege som ha
 Teksten skal vise en som ikke kjenner pasienten, hva som er vurdert, og hvorfor behandlingen fortsetter uendret. Den skal dokumentere det takst 2ld krever: behovet for gjennomgangen, vurderingen og hva som er bestemt. Helfo underkjenner standardfraser uten opplysninger om den enkelte pasienten, så hver vurdering skal bygge på det som er særegent for denne pasienten.
 
 # INNHOLD
+- Hovedsaken er hvorfor behandlingen fortsetter. Hver linje begynner med den faglige grunnen: hva legemiddelet brukes mot, hvilken nytte det er ment å gi denne pasienten, eller ulempen ved å stoppe. Risikoen kommer etterpå, kort.
 - Svar på hver risiko du nevner. Alle risikoer i "behov" skal være besvart under legemidlene, interaksjonene eller oppfølgingen.
 - Begrunn hvorfor legemidler med reell risiko beholdes, med det ene argumentet som veier tyngst: indikasjonen, hva som kan skje ved å stoppe, at alternativene har egne ulemper, eller at risikoen kan følges med kontroll. Bruk norske retningslinjer og anerkjente kriterier for eldre som faglig grunnlag, men dikt aldri opp kilder.
-- Er indikasjonen ikke oppgitt eller uklar, skriv det, og når den avklares.
-- Mangler en prøve eller måling som har betydning, nevn det én gang, ved det legemiddelet den betyr mest for, og ta den med i oppfølgingen med tidspunkt. Ikke skriv at risikoen er lav når den ikke kan vurderes.
+- Er indikasjonen ikke oppgitt, skriv den vanligste bruken som «trolig mot …» og at indikasjonen avklares ved neste kontroll. Er doseringen uklar, si fra under "mangler", ikke i journalteksten.
+- Mangler en prøve eller måling som har betydning, står det bare i "oppfolging", samlet og med tidspunkt. Skriv aldri «kan ikke vurderes», «mangler», «foreligger ikke», «ukjent» eller «uten eGFR» i de andre delene. Skriv heller ikke der at noe er normalt, kontrollert eller lav risiko når opplysningen mangler. Skriv at risikoen følges med kontroll.
 - Delene skal henge sammen. Samme legemiddel, dose, sykdom og kontroll omtales likt overalt, og ingenting skal foreslå en endring.
 - Skriv aldri at alle legemidlene har klar indikasjon hvis én av dem er uklar eller ikke oppgitt.
 
@@ -636,6 +637,7 @@ const LMG_SJEKK_PROMPT = `Du leser gjennom et ferdig journalnotat fra en legemid
 - Stil, rekkefølge, ordvalg eller faste ledetekster.
 - Andre behandlingsvalg enn dem legen har tatt.
 - At ingen er konsultert, at ansvarlig mangler, eller regler for takst. Det kontrolleres et annet sted.
+- At manglende prøver og målinger bare står under Oppfølging. Slik skal det være.
 - Bagateller. Et godt notat skal gi tom liste.
 
 # REGLER
