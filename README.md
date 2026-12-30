@@ -158,6 +158,13 @@ som standard) starter `Alt+L` alt, også for neste pasient når panelet er åpen
    da må type velges for hånd. Fanen ved siden av Klinikk notat leses aldri.
    Legemidler kan også limes inn. Alder og kjønn leses fra pasientlinjen øverst i
    PasientSky, og brukes bare når navnet er det samme som i SFM.
+   **Ingen endringer: skriv og kopier notat** øverst er for når alle legemidlene
+   beholdes. Ett klikk henter journalen ved behov, og Claude skriver behovet, en
+   begrunnelse for hvert legemiddel og hver interaksjon, en samlet vurdering og en
+   plan. Notatet kopieres, og kan rettes i panelet. Panelet sier fra når teksten
+   påstår noe som ikke står i grunnlaget, når et legemiddel ikke er omtalt, og når
+   Claude mener noe likevel bør endres. Klikket er legens bekreftelse på det som
+   står under knappen. Standard er på kontoret med pasienten til stede.
 2. **Interaksjoner** slås opp lokalt i FEST. Legemidler som ikke gjenkjennes,
    vises som «Ikke sjekket». Resultatet av søket står alltid i
    notatet, også uten treff. «Bør unngås» og «forholdsregler» navngis alltid, og legen
