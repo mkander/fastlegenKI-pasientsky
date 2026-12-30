@@ -178,11 +178,7 @@ som standard) starter `Alt+L` alt, også for neste pasient når panelet er åpen
    ut fra forslagene som utføres, og med kontroller for legemidler som beholdes.
    Claude samler alt om ett legemiddel i ett forslag. Panelet varsler hvis samme
    legemiddel likevel får ulike svar, eller noe utsettes uten tidspunkt.
-   Når alt er fylt ut, leser Claude hele notatet én gang og sier bare fra hvis noe
-   ikke henger sammen. Faste regler kontrollerer det samme uten Claude: alder og antall
-   faste legemidler i behovet, interaksjoner uten beslutning, råd eller betingelser
-   i tiltakene, tom oppfølging, legemidler som beholdes uten begrunnelse eller står i
-   flere forslag, blodtrykk som mangler, og nedsatt kognisjon når bare pasienten er spurt. Kontrollen hindrer aldri kopiering, og er ingen
+   Kontrollene i punkt 4 hindrer aldri kopiering, og er ingen
    garanti for at notatet godtas av Helfo. Tiltak skrives som
    beslutninger, med egen tekst når de utsettes. Nyrefunksjon står bare som
    vurdert når eGFR eller kreatinin er fylt ut. Claude skriver også teksten om behov. Den
@@ -193,9 +189,25 @@ som standard) starter `Alt+L` alt, også for neste pasient når panelet er åpen
    avkrysning som ellers at det ikke er nødvendig å innhente opplysninger fra andre.
    Merknad B8 i normaltariffen sier at 2ld kan brukes uten pasienten til stede. Etterlevelse krysses
    ikke av automatisk. Kildene leses ikke av utvidelsen; legen bekrefter dem.
-4. **Journalnotatet** bygges av det legen har fylt ut, valgt eller latt stå, og
-   kopieres til utklippstavlen. Panelet varsler når behov, konsulterte eller
-   tiltak mangler (kravene til takst 2ld).
+4. **Journalnotatet** skrives av Claude i én omgang når alle forslagene er besvart
+   (fra 1.22.0). Behov, vurdering og oppfølging er ordnet etter klinisk problem, med
+   risiko, interaksjon, beslutning og begrunnelse samlet, og hver kontroll står én
+   gang per tidspunkt. Tiltakene settes inn ordrett slik legen har bestemt dem, og de
+   formelle opplysningene (gjennomført, konsultert, grunnlag, interaksjonssøk,
+   ansvarlig) settes inn av panelet. Skrivingen starter av seg selv. Kopieres det før
+   teksten er klar, venter panelet og kopierer når den er det. Notatet kan rettes i
+   panelet, og rettelsene overskrives ikke uten et klikk. «Ingen endringer» gir samme
+   notatform.
+   Panelet varsler når teksten avviker fra beslutningene: legemidler eller interaksjoner
+   som ikke er omtalt, legemidler som omtales motsatt av det som er valgt, tall som ikke
+   står i grunnlaget, og prøver eller tidspunkter som mangler eller er lagt til i
+   Oppfølging. Claude leser også notatet gjennom mot beslutningene. Kontrollene er faste
+   regler og kan overse feil, så legen må lese notatet. Svarer ikke Claude, eller er
+   Claude ikke brukt, settes notatet sammen av feltene som før. Panelet varsler også når
+   behov, konsulterte eller tiltak mangler (kravene til takst 2ld), når alder eller antall
+   faste legemidler i behovet ikke stemmer, når tiltak er skrevet som råd eller er
+   betinget, når oppfølging eller blodtrykk mangler, og ved nedsatt kognisjon når bare
+   pasienten er spurt.
 
 **Interaksjonsdataene oppdateres uten ny versjon av utvidelsen.** Når panelet
 åpnes, spør `fest.js` DMP høyst én gang i døgnet om FEST-filen er endret, og

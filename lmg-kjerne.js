@@ -226,6 +226,8 @@
     !!s.konsultert.length && s.konsultert.every((k) => k === "pasienten") && !s.andreVurdert;
 
   // Det som gjør at notatet ikke henger sammen. Tom liste når alt stemmer.
+  // s.skrives: Claude skriver notatet samlet. Begrunnelser, interaksjoner og
+  // legemidler i flere forslag kontrolleres da i den ferdige teksten.
   function skurrer(s) {
     const ut = [];
     const med = s.tiltak.filter((t) => t.valg && t.valg !== "nei" && clean(t.tekst));
@@ -234,9 +236,9 @@
     motsigelser(s.tiltak).forEach((n) => ut.push(n + " har fått ulike svar i to forslag. Rett det ene, så notatet ikke motsier seg selv."));
     const antall = new Map();
     for (const t of med) if (!t.gjelder || t.gjelder === "legemiddel") for (const l of (t.legemidler || [])) { const k = virkestoff(l); if (!antall.has(k)) antall.set(k, { navn: clean(l), i: new Set() }); antall.get(k).i.add(t); }
-    for (const { navn, i } of antall.values()) if (i.size > 1 && new Set(Array.from(i, (t) => t.valg)).size === 1) ut.push(navn + " står i " + i.size + " forslag. Samle det du vil ha med i ett, og utelat resten.");
+    for (const { navn, i } of antall.values()) if (!s.skrives && i.size > 1 && new Set(Array.from(i, (t) => t.valg)).size === 1) ut.push(navn + " står i " + i.size + " forslag. Samle det du vil ha med i ett, og utelat resten.");
     const uten = med.filter((t) => t.valg === "uendret" && t.kategori && !(t.grunner || []).length && !/begrunnelse|fordi/i.test(t.tekst));
-    if (uten.length) ut.push("Uten begrunnelse for at det ikke endres: " + uten.map((t) => (t.legemidler || []).join(" + ") || kort(t)).join("; ") + ". Velg en begrunnelse under forslaget, eller skriv den i teksten.");
+    if (uten.length && !s.skrives) ut.push("Uten begrunnelse for at det ikke endres: " + uten.map((t) => (t.legemidler || []).join(" + ") || kort(t)).join("; ") + ". Velg en begrunnelse under forslaget, eller skriv den i teksten.");
     const alt = [s.behov].concat(med.map((t) => t.tekst)).map(clean).join(" ");
     if (clean(s.blodtrykk) ? /ukjent blodtrykk/i.test(alt) : /blodtrykk|hypoten|hyperten/i.test(alt) && !/(?<!\p{L})bt(?!\p{L})|blodtrykk/iu.test(clean(s.oppfolging) + " " + utfores.map((t) => t.tekst).join(" ")))
       ut.push(clean(s.blodtrykk) ? "Teksten sier at blodtrykket er ukjent, men det er fylt ut. Rett teksten." : "Blodtrykk har betydning for vurderingen, men er ikke fylt ut. Skriv det under Pasientopplysninger, eller når det skal måles under Oppfølging.");
@@ -251,7 +253,7 @@
     if (n >= 0 && n !== faste) ut.push("Behovet sier " + f[1] + " faste legemidler, men " + faste + " er merket som faste i listen.");
     const tekster = med.map((t) => (clean(t.tekst) + " " + (t.legemidler || []).join(" ")).toLowerCase());
     for (const i of s.interaksjoner || []) {
-      if (!i.a || i.ok || clean(i.svar) || !(i.grad <= 2)) continue;
+      if (s.skrives || !i.a || i.ok || !(i.grad <= 2)) continue;
       if (!tekster.some((t) => nevnt(t, i.a) && nevnt(t, i.b))) ut.push("Interaksjonen " + i.a + " + " + i.b + " er ikke besvart. Skriv den inn i et forslag, eller kryss av under Interaksjoner for at den er vurdert.");
     }
     for (const t of utfores) {
@@ -279,7 +281,7 @@
     const uvalgt = s.tiltak.filter((t) => !t.valg).length;
     if (uvalgt) varsler.push(uvalgt + " forslag er ikke tatt stilling til. De blir ikke med i notatet, men risikoen kan stå i behovet.");
     if (s.meds.length && !s.sok.tilgjengelig) varsler.push("Interaksjoner er ikke sjekket i FEST. Det står derfor ikke noe søk i notatet.");
-    if (s.bekreft && !s.vurdert.includes("nyrefunksjon")) varsler.push("eGFR eller kreatinin er ikke fylt ut, så nyrefunksjon står ikke som vurdert i notatet.");
+    if (s.bekreft && !s.vurdert.includes("nyrefunksjon")) varsler.push("eGFR eller kreatinin er ikke fylt ut" + (s.skrives ? ". Har det betydning, fyll det inn eller ta det med i Oppfølging." : ", så nyrefunksjon står ikke som vurdert i notatet."));
     if (!s.samstemt) varsler.push("Legemiddellisten er ikke merket som " + (utenPasient(s) ? "kontrollert." : "samstemt."));
     if (/hjemmebesøk|sykebesøk/i.test(s.sted || "")) varsler.push("Takst 2ld kan ikke brukes i forbindelse med sykebesøk.");
     if (utenPasient(s)) {
@@ -302,34 +304,86 @@
     return Array.from(new Set(PASTAND.flatMap((r) => Array.from(tekst.matchAll(r), (m) => m[0])))).filter((x) => !k.includes(x.toLowerCase()));
   }
 
-  // Kontroll av notatet som skrives når ingenting endres.
-  function kontrollUendret(s, kilde) {
-    const ut = krav(s).skurrer;
-    const glemt = s.meds.filter((m) => !s.tiltak.some((t) => (t.legemidler || []).some((l) => virkestoff(l) === virkestoff(m.navn)) || nevnt(clean(t.tekst).toLowerCase(), m.navn)) &&
-      !s.interaksjoner.some((i) => clean(i.svar) && (i.a === m.navn || i.b === m.navn)));
-    if (glemt.length) ut.push("Ikke omtalt i vurderingen: " + glemt.map((m) => m.navn).join("; ") + ".");
-    // Linjene skal si hvorfor behandlingen fortsetter. Det som mangler, samles i Oppfølging.
+  /* ---------- kontroll av notatet Claude skriver ----------
+   * Beslutningene er legens. Teksten skal ha dem med, og ikke noe annet. */
+  const samletOppfolging = (t) => (t.oppfolging || []).filter((o) => clean(o.hva)).map((o) => (clean(o.naar) ? clean(o.naar) + ": " : "") + clean(o.hva).replace(/\.$/, "") + ".").join(" ");
+  const ENDRES = /(?<!ikke )(?<!\p{L})(seponeres|reduseres|trappes|økes|byttes|stoppes|avsluttes|erstattes|halveres|startes|endres til)(?!\p{L})/iu;
+  const BEHOLDES = /(?<!ikke )(?<!\p{L})(videreføres|beholdes|fortsetter|uendret)(?!\p{L})/iu;
+  const PROVER = [["blodtrykk", /blodtrykk|(?<!\p{L})bt(?!\p{L})/iu], ["kreatinin/eGFR", /kreatinin|egfr|nyrefunksjon/i], ["kalium", /kalium|elektrolytt/i], ["natrium", /natrium|elektrolytt/i],
+    ["HbA1c", /hba1c/i], ["ALAT", /alat(?!\p{L})|leverprøve/iu], ["INR", /(?<!\p{L})inr(?!\p{L})/iu], ["EKG", /(?<!\p{L})ekg(?!\p{L})/iu], ["vekt", /(?<!\p{L})vekt(?!\p{L})/iu], ["puls", /(?<!\p{L})puls(?!\p{L})/iu],
+    ["B12", /b12/i], ["TSH", /(?<!\p{L})tsh(?!\p{L})/iu], ["hemoglobin", /hemoglobin|(?<!\p{L})hb(?!\p{L})/iu], ["lipider", /lipid|kolesterol(?!emi)|(?<!\p{L})ldl(?!\p{L})/iu], ["ferritin", /ferritin/i], ["kalsium", /kalsium/i]];
+  // «to uker» og «2 uker» er det samme tidspunktet.
+  const tider = (t) => new Set(Array.from(clean(t).toLowerCase().matchAll(/(\d+|\p{L}+)(?:[–-]\d+)? (dag|uke|måned|år)(?:er|e|r)?(?!\p{L})/gu), (m) => [/^\d/.test(m[1]) ? +m[1] : m[1] === "en" ? 1 : TALL.indexOf(m[1]), m[2]]).filter(([n]) => n > 0).map((x) => x.join(" ")));
+  const tall = (t) => new Set(Array.from(clean(t).matchAll(/\d+(?:[.,]\d+)?/g), (m) => m[0].replace(",", ".")));
+
+  function kontrollSamlet(s, t, kilde) {
+    const ut = [];
+    const vurd = t.vurdering || [];
+    const tekster = vurd.map((v) => clean(v.tema) + ": " + clean(v.tekst));
+    const vurdering = tekster.join("\n"), lav = vurdering.toLowerCase();
+    const oppf = samletOppfolging(t);
+    const alt = clean(t.behov) + "\n" + vurdering + "\n" + oppf;
+    if (!clean(t.behov) || !vurd.length) ut.push("Notatet mangler behov eller vurdering. La Claude skrive det på nytt.");
+    const med = s.tiltak.filter((x) => x.valg && x.valg !== "nei");
+    const omtalt = (l) => nevnt(lav, l) || lav.includes(virkestoff(l));
+    const erMed = (x) => !x.gjelder || x.gjelder === "legemiddel";
+
+    // Er alt legen har bestemt, med? Det som utføres, står uansett ordrett under Tiltak.
+    const nr = new Set(vurd.flatMap((v) => v.beslutninger || []));
+    const glemt = [];
+    s.tiltak.forEach((x, i) => {
+      if (!med.includes(x) || x.valg === "utfores" || x.valg === "senere") return;
+      const l = (x.legemidler || []).filter((n) => !omtalt(n));
+      if (erMed(x) ? l.length : !nr.has(i + 1) && l.length) glemt.push(...l);
+      else if (!(x.legemidler || []).length && !nr.has(i + 1)) glemt.push("«" + clean(x.tekst) + "»");
+    });
+    if (glemt.length) ut.push("Ikke omtalt i vurderingen: " + Array.from(new Set(glemt)).join("; ") + ".");
+    const par = new Set();
+    for (const i of s.interaksjoner || []) if (i.a && i.grad <= 2 && !tekster.some((x) => nevnt(x.toLowerCase(), i.a) && nevnt(x.toLowerCase(), i.b))) par.add(i.a + " + " + i.b);
+    if (par.size) ut.push("Interaksjon som ikke er omtalt: " + Array.from(par).join("; ") + ".");
+
+    // Sier teksten noe annet enn det legen har bestemt om et legemiddel?
+    const navn = (valg) => med.filter((x) => erMed(x) && x.valg === valg).flatMap((x) => (x.legemidler || []).map((l) => ({ l, x })));
+    const endret = navn("utfores"), likt = navn("uendret");
+    const ledd = lav.split(/[.;,:\n]|(?<!\p{L})(?:mens|men)(?!\p{L})/u);
+    for (const { l } of likt) if (!endret.some((e) => virkestoff(e.l) === virkestoff(l)) && ledd.some((d) => nevnt(d, l) && ENDRES.test(d) && !endret.some((e) => nevnt(d, e.l)))) ut.push("Teksten kan leses som at " + l + " endres, men du har valgt å beholde det.");
+    for (const { l, x } of endret) if (!BEHOLDES.test(x.tekst) && !likt.some((e) => virkestoff(e.l) === virkestoff(l)) && ledd.some((d) => nevnt(d, l) && BEHOLDES.test(d) && !ENDRES.test(d) && !likt.some((e) => nevnt(d, e.l)))) ut.push("Teksten kan leses som at " + l + " beholdes, men du har valgt å endre det.");
+
+    // Tall, tidspunkter og prøver skal finnes i det legen har bestemt eller oppgitt.
+    const k = clean(kilde), fri = !!s.friOppfolging;
+    const kt = tall(k);
+    const nyeTall = Array.from(tall(fri ? clean(t.behov) + " " + vurdering : alt)).filter((x) => !kt.has(x) && !(TALL[+x] && new RegExp("(?<!\\p{L})" + TALL[+x] + "(?!\\p{L})", "iu").test(k)));
+    if (nyeTall.length) ut.push("Tall som ikke står i grunnlaget: " + nyeTall.join(", ") + ".");
+    if (fri) {
+      if (!oppf) ut.push("Oppfølging er tom.");
+      else if (!harTid(oppf)) ut.push("Oppfølgingen mangler tidspunkt.");
+    } else {
+      const plan = clean(s.oppfolging), bestemt = plan + " " + med.map((x) => clean(x.tekst)).join(" ");
+      const a = tider(plan), b = tider(oppf), c = tider(bestemt);
+      const borte = Array.from(a).filter((x) => !b.has(x)).concat(PROVER.filter(([, r]) => r.test(plan) && !r.test(oppf)).map(([n]) => n));
+      const nye = Array.from(b).filter((x) => !c.has(x)).concat(PROVER.filter(([, r]) => r.test(oppf) && !r.test(bestemt)).map(([n]) => n));
+      if (borte.length || (plan && !oppf)) ut.push("Mangler i Oppfølging: " + (borte.join(", ") || plan) + ".");
+      if (nye.length || (oppf && !plan)) ut.push("Lagt til i Oppfølging uten at du har bestemt det: " + (nye.join(", ") || oppf) + ".");
+    }
+
+    // Vurderingen skal si hvorfor behandlingen fortsetter. Det som mangler, samles i Oppfølging.
     const negativ = /kan ikke (vurderes|bedømmes|avklares)|foreligger ikke|(?<!\p{L})mangler(?!\p{L})|(?<!\p{L})uten (egfr|kreatinin|blodtrykk|leverprøver|prøvesvar)/iu;
-    const om = s.tiltak.filter((t) => negativ.test(t.tekst)).map((t) => (t.legemidler || []).join(" + ")).concat(s.interaksjoner.filter((i) => negativ.test(i.svar || "")).map((i) => i.a + " + " + i.b)).filter(Boolean);
-    if (om.length) ut.push("Sier hva som mangler, i stedet for hvorfor det fortsetter: " + om.join("; ") + ".");
-    if (!clean(s.oppfolging)) ut.push("Oppfølging er tom.");
-    else if (!harTid(s.oppfolging)) ut.push("Oppfølgingen mangler tidspunkt.");
-    const tekst = [s.behov, s.oppfolging].concat(s.tiltak.map((t) => t.tekst), s.interaksjoner.map((i) => i.svar || "")).join("\n");
-    pastander(tekst, kilde).forEach((p) => ut.push("Teksten sier «" + p + "», men det står ikke i grunnlaget. Kontroller at det stemmer, eller stryk det."));
-    return ut;
+    const om = vurd.filter((v) => negativ.test(v.tekst)).map((v) => clean(v.tema));
+    if (om.length) ut.push("Sier hva som mangler, i stedet for hva som er vurdert: " + om.join("; ") + ".");
+    pastander(alt, k).forEach((p) => ut.push("Teksten sier «" + p + "», men det står ikke i grunnlaget. Kontroller at det stemmer, eller stryk det."));
+    // Alder, antall faste og blodtrykk kontrolleres også i teksten Claude skrev.
+    return ut.concat(skurrer(Object.assign({}, s, { skrives: true, tiltak: [], interaksjoner: [], ingenTiltak: false, behov: clean(t.behov) + " " + vurdering, oppfolging: oppf + " " + med.map((x) => x.valg === "utfores" ? clean(x.tekst) : "").join(" ") })));
   }
 
   /* ---------- journalnotat ----------
    * Bygges av det legen har fylt ut, valgt eller latt stå. Tomme felt utelates. */
-  function notat(s) {
-    const L = [];
-    const linje = (n, v) => { if (clean(v)) L.push(n + ": " + clean(v)); };
-    L.push("Legemiddelgjennomgang (LMG)");
-    linje("Behov", s.behov);
+  const TITTEL = "Legemiddelgjennomgang (LMG)";
+  function konsultertTekst(s) {
+    const andre = s.andreVurdert ? ". Det er vurdert som ikke nødvendig å innhente opplysninger fra andre" : "";
+    return s.konsultert.length ? s.konsultert.join(", ") + andre : (s.kilder || []).length ? "ingen, vurdert av legen ut fra kildene" + andre : "";
+  }
+  function grunnlagTekst(s) {
     const antall = (t) => s.meds.filter((m) => m.type === t).length;
-    linje("Gjennomført", s.sted);
-    linje("Konsultert", s.konsultert.length ? s.konsultert.join(", ") + (s.andreVurdert ? ". Det er vurdert som ikke nødvendig å innhente opplysninger fra andre" : "") : ((s.kilder || []).length ? "ingen, vurdert av legen ut fra kildene" + (s.andreVurdert ? ". Det er vurdert som ikke nødvendig å innhente opplysninger fra andre" : "") : ""));
-    linje("Kilder", (s.kilder || []).join(", "));
     const g = [];
     if (s.meds.length) {
       const d = [["fast", "faste"], ["behov", "ved behov"], ["kur", "kur"], ["ukjent", "uten angitt type"]]
@@ -340,29 +394,78 @@
     if (clean(s.blodtrykk)) g.push("BT " + clean(s.blodtrykk));
     if (clean(s.egfr)) g.push("eGFR " + clean(s.egfr));
     if (clean(s.prover)) g.push(clean(s.prover));
-    linje("Grunnlag", g.join(", "));
+    return g.join(", ");
+  }
+  // Resultatet av søket står alltid, også uten treff og med det som ikke ble sjekket.
+  function sokTekst(s) {
+    const f = s.sok;
+    if (!f.tilgjengelig || !s.meds.length) return "";
+    const grader = [[1, "bør unngås"], [2, "forholdsregler bør tas"], [3, "ingen tiltak nødvendig"]]
+      .map(([g, n]) => [f.funn.filter((x) => x.grad === g).length, n]).filter(([a]) => a).map((a) => a.join(" "));
+    const res = f.ikkeSjekket.length === s.meds.length ? "ingen av legemidlene ble gjenkjent"
+      : f.funn.length ? f.funn.length + " treff" + (grader.length ? " (" + grader.join(", ") + ")" : "") : "ingen treff";
+    const uten = (n, l) => (l.length ? ". " + n + ": " + l.join(", ") : "");
+    return "Interaksjonssøk (FEST " + f.dato + "): " + res + uten("Ikke sjekket", f.ikkeSjekket) + uten("Ikke vurdert i FEST", f.ikkeVurdert) + ".";
+  }
+  // Tiltakene står alltid ordrett slik legen har bestemt dem. Kontroller er også noe legen
+  // har bestemt. De står i Oppfølging, og «bestilt» bare når legen har krysset av.
+  function tiltakLinjer(s) {
+    const utf = s.tiltak.filter((t) => t.valg === "utfores" && clean(t.tekst));
+    const plan = !clean(s.oppfolging) ? "" : s.bestilt ? "Kontrollene under Oppfølging er bestilt eller satt opp." : "Oppfølging er planlagt, se under.";
+    if (utf.length) return ["Tiltak (prioritert):"].concat(utf.map((t, i) => i + 1 + ". " + clean(t.tekst)), s.bestilt && plan ? plan : []);
+    if (s.ingenTiltak) return [("Tiltak: Ingen endring nødvendig etter gjennomgangen. " + plan).trim()];
+    if (ingenEndring(s)) return [("Tiltak: Legemidlene endres ikke nå. " + plan).trim()];
+    return [];
+  }
+  function senereLinjer(s) {
+    const sen = s.tiltak.filter((t) => t.valg === "senere" && clean(t.tekst));
+    return sen.length ? ["Vurderes senere:"].concat(sen.map((t) => "- " + clean(t.tekst))) : [];
+  }
+  const LISTE = "Oppdatert legemiddelliste er gitt til pasienten og andre som trenger den.";
+  const skriver = () => { const L = [TITTEL]; return { L, linje: (n, v) => { if (clean(v)) L.push(n + ": " + clean(v)); } }; };
+
+  // Notatet Claude har skrevet samlet, ordnet etter problem. Tiltak og de
+  // formelle opplysningene settes inn her, så Claude ikke kan endre dem.
+  function samlet(s, t) {
+    const { L, linje } = skriver();
+    linje("Behov", t.behov);
+    linje("Aktuelle plager", s.plager);
+    linje("Pasientens mål", s.maal);
+    L.push("Vurdering:");
+    (t.vurdering || []).forEach((v) => L.push("- " + (clean(v.tema) ? clean(v.tema).replace(/:$/, "") + ": " : "") + clean(v.tekst)));
+    const oppf = samletOppfolging(t);
+    L.push(...tiltakLinjer(Object.assign({}, s, { oppfolging: oppf })), ...senereLinjer(s));
+    linje("Oppfølging", oppf);
+    linje("Gjennomført", s.sted);
+    linje("Konsultert", konsultertTekst(s));
+    linje("Kilder", (s.kilder || []).join(", "));
+    linje("Grunnlag", grunnlagTekst(s));
+    const sok = sokTekst(s);
+    linje("Beslutningsstøtte", (sok ? sok + " " : "") + "KI-utkast (Claude), vurdert av lege");
+    linje("Ansvarlig", s.ansvarlig);
+    if (s.listeOppdatert) L.push(LISTE);
+    return L.join("\n");
+  }
+
+  // Notatet uten Claude: satt sammen av feltene. Reserve når Claude ikke er brukt eller ikke svarer.
+  function notat(s) {
+    const { L, linje } = skriver();
+    linje("Behov", s.behov);
+    linje("Gjennomført", s.sted);
+    linje("Konsultert", konsultertTekst(s));
+    linje("Kilder", (s.kilder || []).join(", "));
+    linje("Grunnlag", grunnlagTekst(s));
     linje("Aktuelle plager", s.plager);
     linje("Vurdert", s.vurdert.join(", "));
     linje("Pasientens mål", s.maal);
     linje("Beslutningsstøtte", s.stotte.join(", "));
-    // Resultatet av søket står alltid, også uten treff og med det som ikke ble sjekket.
-    const f = s.sok;
-    if (f.tilgjengelig && s.meds.length) {
-      const grader = [[1, "bør unngås"], [2, "forholdsregler bør tas"], [3, "ingen tiltak nødvendig"]]
-        .map(([g, n]) => [f.funn.filter((x) => x.grad === g).length, n]).filter(([a]) => a).map((a) => a.join(" "));
-      const res = f.ikkeSjekket.length === s.meds.length ? "ingen av legemidlene ble gjenkjent"
-        : f.funn.length ? f.funn.length + " treff" + (grader.length ? " (" + grader.join(", ") + ")" : "") : "ingen treff";
-      const uten = (n, l) => (l.length ? ". " + n + ": " + l.join(", ") : "");
-      L.push("Interaksjonssøk (FEST " + f.dato + "): " + res + uten("Ikke sjekket", f.ikkeSjekket) + uten("Ikke vurdert i FEST", f.ikkeVurdert) + ".");
+    const sok = sokTekst(s);
+    if (sok) {
+      L.push(sok);
       // Treff som krever noe, navngis alltid.
-      s.interaksjoner.filter((i) => i.med || i.grad <= 2).forEach((i) => L.push(clean(i.svar) ? "- " + i.a + " + " + i.b + " (" + (i.grad === 1 ? "bør unngås" : "forholdsregler bør tas") + "): " + clean(i.svar) : "- " + clean(i.tekst) + (i.ok ? " Vurdert, ingen tiltak nødvendig." : "")));
+      s.interaksjoner.filter((i) => i.med || i.grad <= 2).forEach((i) => L.push("- " + clean(i.tekst) + (i.ok ? " Vurdert, ingen tiltak nødvendig." : "")));
     }
-    const utf = s.tiltak.filter((t) => t.valg === "utfores" && clean(t.tekst));
-    // Kontroller er også noe legen har bestemt. De står i Oppfølging, og «bestilt» bare når legen har krysset av.
-    const plan = !clean(s.oppfolging) ? "" : s.bestilt ? "Kontrollene under Oppfølging er bestilt eller satt opp." : "Oppfølging er planlagt, se under.";
-    if (utf.length) { L.push("Tiltak (prioritert):"); utf.forEach((t, i) => L.push(i + 1 + ". " + clean(t.tekst))); if (s.bestilt && plan) L.push(plan); }
-    else if (s.ingenTiltak) L.push(("Tiltak: Ingen endring nødvendig etter gjennomgangen. " + plan).trim());
-    else if (ingenEndring(s)) L.push(("Tiltak: Legemidlene endres ikke nå. " + plan).trim());
+    L.push(...tiltakLinjer(s));
     const uen = s.tiltak.filter((t) => t.valg === "uendret" && clean(t.tekst));
     const ikkeNaa = (t) => t.gjelder === "nytt" || t.gjelder === "kontroll";
     for (const [tittel, liste] of [["Vurdert, beholdes uendret:", uen.filter((t) => !ikkeNaa(t))], ["Vurdert, ikke aktuelt nå:", uen.filter(ikkeNaa)]]) {
@@ -370,15 +473,14 @@
       L.push(tittel);
       liste.forEach((t) => L.push("- " + clean(t.tekst) + ((t.grunner || []).length ? " Begrunnelse: " + t.grunner.map((g) => grunnTekst(g, s)).join(", ") + "." : "")));
     }
-    const sen = s.tiltak.filter((t) => t.valg === "senere" && clean(t.tekst));
-    if (sen.length) { L.push("Vurderes senere:"); sen.forEach((t) => L.push("- " + clean(t.tekst))); }
+    L.push(...senereLinjer(s));
     linje("Oppfølging", s.oppfolging);
     linje("Ansvarlig", s.ansvarlig);
-    if (s.listeOppdatert) L.push("Oppdatert legemiddelliste er gitt til pasienten og andre som trenger den.");
+    if (s.listeOppdatert) L.push(LISTE);
     return L.join("\n");
   }
 
-  const api = { samle, sammeNavn, tolkLinjer, utenFnr, finnAtc, interaksjoner, krav, utenPasient, SAMTALE, grunner, grunnTekst, motsigelser, trengerAndre, kontrollUendret, notat };
+  const api = { samle, sammeNavn, tolkLinjer, utenFnr, finnAtc, interaksjoner, krav, utenPasient, SAMTALE, grunner, grunnTekst, motsigelser, trengerAndre, kontrollSamlet, samletOppfolging, samlet, notat };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.LMG = api;
 })(typeof window !== "undefined" ? window : globalThis);

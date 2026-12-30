@@ -85,20 +85,26 @@ async function logikk() {
   assert.deepStrictEqual(K.motsigelser([til({ legemidler: ["Marevan (Warfarin) 2,5 mg"], valg: "utfores" }), til({ legemidler: ["Warfarin"] })]), ["Marevan (Warfarin) 2,5 mg"]);
   assert.deepStrictEqual(K.motsigelser([til({ legemidler: ["Paracetamol, Kodein"], valg: "utfores" }), til({ legemidler: ["Paracetamol"] })]), []);
   assert.strictEqual(K.motsigelser([til({ legemidler: ["Paracetamol, Kodein"], valg: "utfores" }), til({ legemidler: ["Kodein/paracetamol"] })]).length, 1);
-  // Notat uten endringer: alt skal være omtalt, og påstander uten grunnlag varsles.
-  const uendret = (o, kilde) => K.kontrollUendret(henger([til({ legemidler: ["Marevan"], tekst: "Marevan beholdes pga. slagrisiko." }), til({ tekst: "Metoprolol, Levaxin og Zopiklon beholdes." })],
-    Object.assign({ meds: fire, behov: "Fire faste legemidler.", oppfolging: "INR om 4 uker.", interaksjoner: [] }, o)), kilde || "");
-  assert.deepStrictEqual(uendret({}), []);
-  assert.match(uendret({ meds: fire.concat(m("Ukjentomab")), behov: "" }).join(), /Ikke omtalt i vurderingen: Ukjentomab/);
-  const neg = [til({ legemidler: ["Marevan"], tekst: "Marevan beholdes, men kan ikke vurderes uten INR." }), til({ tekst: "Metoprolol, Levaxin og Zopiklon beholdes." })];
-  assert.match(uendret({ tiltak: neg }).join(), /i stedet for hvorfor det fortsetter: Marevan\./);
-  assert.deepStrictEqual(uendret({ oppfolging: "Ikke tilgjengelig ved gjennomgangen, tas innen 2 uker: INR." }), []);
-  const svart = [{ a: "Ukjentomab", b: "Marevan", grad: 2, svar: "Beholdes pga. slagrisiko." }];
-  assert.deepStrictEqual(uendret({ meds: fire.concat(m("Ukjentomab")), interaksjoner: svart, behov: "Fallfare." }), [], "begrunnet under interaksjonen er nok");
-  assert.match(uendret({ oppfolging: "INR kontrolleres." }).join(), /mangler tidspunkt/);
-  const pst = "Pasienten opplyser god effekt, og prøver er bestilt.";
-  assert.strictEqual(uendret({ behov: pst }).length, 3, uendret({ behov: pst }).join());
-  assert.deepStrictEqual(uendret({ behov: "God effekt." }, "Smerter, god effekt av tabletter"), []);
+  // Notatet Claude skriver, kontrolleres mot det legen har bestemt.
+  const best = [til({ legemidler: ["Zopiklon"], valg: "utfores", tekst: "Zopiklon trappes ned til 3,75 mg." }), til({ legemidler: ["Marevan"], tekst: "Marevan beholdes." }), til({ legemidler: ["Metoprolol"], valg: "senere", tekst: "Metoprolol vurderes om 2 uker." })];
+  const svarC = { behov: "78 år med fire faste legemidler.", oppfolging: [{ naar: "Innen fire uker", hva: "INR og blodtrykk" }],
+    vurdering: [{ tema: "Fallfare", tekst: "Zopiklon trappes ned pga. fall.", beslutninger: [1] }, { tema: "Blødning", tekst: "Marevan fortsetter pga. slagrisiko. Kombinasjonen med ibuprofen (FEST: bør unngås) følges med INR.", beslutninger: [2] }] };
+  const samlet = (o, t) => K.kontrollSamlet(henger(best, Object.assign({ meds: fire, alder: "78", oppfolging: "INR om 4 uker. BT om 4 uker. INR om 4 uker.", interaksjoner: [{ a: "Marevan", b: "Ibuprofen", grad: 1 }] }, o)), Object.assign({}, svarC, t), "78 3,75 4");
+  const tekst2 = (x) => ({ vurdering: [svarC.vurdering[0], { tema: "Blødning", tekst: x, beslutninger: [2] }] });
+  assert.deepStrictEqual(samlet({}), []);
+  assert.match(samlet({}, tekst2("Følges med INR.")).join(), /Ikke omtalt i vurderingen: Marevan\.[\s\S]*Interaksjon som ikke er omtalt: Marevan \+ Ibuprofen/);
+  assert.match(samlet({}, tekst2("Marevan reduseres, og ibuprofen brukes sjelden.")).join(), /Marevan endres, men du har valgt å beholde/);
+  assert.match(samlet({}, tekst2("Marevan og ibuprofen fortsetter. Zopiklon videreføres.")).join(), /Zopiklon beholdes, men du har valgt å endre/);
+  assert.match(samlet({}, tekst2("Marevan 5 mg fortsetter med ibuprofen.")).join(), /Tall som ikke står i grunnlaget: 5\./);
+  assert.match(samlet({}, tekst2("Marevan og ibuprofen kan ikke vurderes uten INR.")).join(), /i stedet for hva som er vurdert: Blødning/);
+  assert.match(samlet({}, { oppfolging: [{ naar: "Innen 3 måneder", hva: "INR og kalium" }] }).join(), /Mangler i Oppfølging: 4 uke, blodtrykk\.[\s\S]*Lagt til i Oppfølging uten at du har bestemt det: 3 måned, kalium\./);
+  assert.match(samlet({}, { oppfolging: [] }).join(), /Mangler i Oppfølging/);
+  assert.match(samlet({ oppfolging: "" }).join(), /Lagt til i Oppfølging/);
+  assert.match(samlet({}, { behov: "87 år med fem faste legemidler. Pasienten opplyser god effekt, og prøver er bestilt." }).join(), /«Pasienten opplyser»[\s\S]*«god effekt»[\s\S]*«prøver er bestilt»[\s\S]*Alderen i behovet[\s\S]*fem faste/);
+  assert.match(samlet({ friOppfolging: true }, { oppfolging: [{ naar: "", hva: "INR kontrolleres" }] }).join(), /mangler tidspunkt/);
+  const ns = K.samlet(henger(best, { alder: "78", ansvarlig: "Test Lege" }), svarC);
+  assert.match(ns, /^Legemiddelgjennomgang \(LMG\)\nBehov: 78 år.*\nVurdering:\n- Fallfare: Zopiklon.*\n- Blødning: .*\nTiltak \(prioritert\):\n1\. Zopiklon trappes ned til 3,75 mg\.\nVurderes senere:\n- Metoprolol.*\nOppfølging: Innen fire uker: INR og blodtrykk\.\n/);
+  assert.ok(!/Vurdert:|beholdes uendret/.test(ns));
   const beh = (o) => til(Object.assign({ kategori: "Bivirkning", legemidler: ["Metoprolol"], tekst: "Metoprolol videreføres uendret." }, o));
   assert.match(feilI({}, [beh({}), beh({ grunner: ["nylig vurdert"] })]).join("\n"), /Metoprolol står i 2 forslag[\s\S]*Uten begrunnelse for at det ikke endres: Metoprolol\./);
   assert.deepStrictEqual(feilI({}, [beh({ grunner: ["nylig vurdert"] })]), []);
@@ -194,7 +200,7 @@ async function nettleser() {
   });
   const feil = [];
   try {
-    let bruker = "Kari Testesen", sendt = null, kall = 0, lest = [], funn = [], uendretSendt = [], etag = "1", hentet = 0;
+    let bruker = "Kari Testesen", sendt = null, kall = 0, lest = [], funn = [], uendretSendt = [], skrevet = [], skrivFeil = false, vent = 0, etag = "1", hentet = 0;
     let festfil = zip(FESTXML("2026-12-23", "Økt blødningsrisiko"));
     await ctx.route(/^https?:/, (r) => {
       const u = new URL(r.request().url());
@@ -214,14 +220,25 @@ async function nettleser() {
           lest.push(r.request().postData());
           return r.fulfill({ json: { stop_reason: "end_turn", content: [{ type: "text", text: JSON.stringify({ funn }) }] } });
         }
-        if (r.request().postData().includes("# INTERAKSJONER SOM SKAL BESVARES")) {
+        const svar = (x) => r.fulfill({ json: { stop_reason: "end_turn", content: [{ type: "text", text: JSON.stringify(Object.assign({ frarades: [], mangler: [] }, x)) }] } });
+        const melding = JSON.parse(r.request().postData()).messages[0].content;
+        if (melding.includes("# OPPFØLGING LEGEN HAR BESTEMT")) {
+          skrevet.push(r.request().postData());
+          if (skrivFeil) return r.fulfill({ status: 500, json: { error: { message: "nede" } } });
+          const o = melding.split("# OPPFØLGING LEGEN HAR BESTEMT\n")[1].split("\n")[0];
+          const linjer = melding.split("# BESLUTNINGER\n")[1].split("\n\n")[0].split("\n");
+          return void setTimeout(() => svar({ behov: "78 år med fire faste legemidler, KOLS og fallfare.",
+            vurdering: linjer.map((l, i) => ({ tema: "Problem " + (i + 1), tekst: "SAMLET: " + l.replace(/^\d+\. /, "").split(" | ")[0], beslutninger: [+l.split(".")[0]] }))
+              .concat({ tema: "Blødning", tekst: "Warfarin og ibuprofen (FEST: bør unngås) brukes sjelden sammen.", beslutninger: [] }),
+            oppfolging: o === "(tomt)" ? [] : [{ naar: "", hva: o }] }), vent);
+        }
+        if (melding.includes("# BESLUTNING\nIngen legemidler endres nå.")) {
           uendretSendt.push(r.request().postData());
-          return r.fulfill({ json: { stop_reason: "end_turn", content: [{ type: "text", text: JSON.stringify({
-            behov: "78 år med fire faste legemidler, KOLS og fallfare.",
-            vurderinger: [{ legemidler: ["Warfarin"], tekst: "Warfarin videreføres som blodfortynnende; blødningsfaren følges med INR." }, { legemidler: ["Metoprolol"], tekst: "Metoprolol beholdes mot hypertensjon, vurdert opp mot KOLS." },
-              { legemidler: ["Zopiklon"], tekst: "Zopiklon beholdes for søvn, vurdert opp mot fallfare. Pasienten ønsker dette." }, { legemidler: ["Paracetamol, Kodein", "Ibuprofen"], tekst: "Smertestillende beholdes." }],
-            interaksjoner: [{ nr: 1, vurdering: "Kombinasjonen beholdes ved sjelden bruk, og blødning følges opp." }],
-            oppfolging: "Ikke tilgjengelig ved gjennomgangen, tas innen 2 uker: INR og BT.", frarades: ["Ibuprofen sammen med warfarin gir høy blødningsfare."], mangler: ["INR"] }) }] } });
+          return svar({ behov: "78 år med fire faste legemidler, KOLS og fallfare.",
+            vurdering: [{ tema: "Blødning", tekst: "Warfarin videreføres som blodfortynnende. Kombinasjonen med ibuprofen (FEST: bør unngås) brukes sjelden, og blødningsfaren følges med INR.", beslutninger: [] },
+              { tema: "Søvn og fallfare", tekst: "Zopiklon fortsetter fordi brå stopp kan gi forverring. Pasienten ønsker dette.", beslutninger: [] },
+              { tema: "Øvrige", tekst: "Metoprolol og paracetamol/kodein fortsetter som før.", beslutninger: [] }],
+            oppfolging: [{ naar: "Innen 2 uker", hva: "Ikke tilgjengelig ved gjennomgangen, tas nå: INR og BT" }], frarades: ["Ibuprofen sammen med warfarin gir høy blødningsfare."], mangler: ["INR"] });
         }
         sendt = r.request().postData(); kall++;
         return r.fulfill({ json: { stop_reason: "end_turn", content: [{ type: "text", text: JSON.stringify({ behov: "78 år med fem legemidler og fallfare.",
@@ -292,28 +309,55 @@ async function nettleser() {
     assert.ok(!/Mangler for/.test(await p.textContent("#krav")));
     assert.ok(!n.includes("nyrefunksjon"), "nyrefunksjon uten eGFR er ikke vurdert");
     assert.match(await p.textContent("#krav"), /eGFR eller kreatinin er ikke fylt ut/);
-    await p.keyboard.press("Control+Enter");
-    await p.waitForSelector("#kopiStatus .ok");
-    assert.strictEqual(klikk, 2, "på kontoret med pasienten er standard");
-    // Claude leser det ferdige notatet uten klikk, og en retting går inn i skjemaet.
-    assert.match(await p.textContent("#krav"), /Warfarin \+ Ibuprofen er ikke besvart/);
+    // Kopieres det før Claude er ferdig, venter panelet på det samlede notatet.
     funn = [{ problem: "Det står ikke når <b>søvn</b> følges opp.", fra: "Søvn og fall om 4 uker", til: "Søvn og fall på time om 4 uker" }, { problem: "Uklart.", fra: "finnes ikke i notatet", til: "x" }];
+    await p.evaluate(() => { window.kopiert = []; document.addEventListener("copy", () => window.kopiert.push(document.activeElement.value)); });
+    vent = 400;
+    await p.keyboard.press("Control+Enter");
+    assert.match(await p.textContent("#kopiStatus"), /kopieres når det er klart/);
+    await p.waitForSelector("#kopiStatus .ok");
+    vent = 0;
+    assert.strictEqual(klikk, 2, "på kontoret med pasienten er standard");
+    const ns = await p.inputValue("#notat");
+    assert.strictEqual((await p.evaluate(() => window.kopiert)).pop(), ns);
+    for (const x of ["Vurdering:\n- Problem 1: SAMLET: Utføres: Zopiklon trappes ned", "Tiltak (prioritert):\n1. Zopiklon trappes ned pga. svimmelhet. Halver dosen", "Oppfølging: Søvn og fall om 4 uker.\nGjennomført: på legekontoret", "Konsultert: pasienten\nGrunnlag: 5 legemidler", "Beslutningsstøtte: Interaksjonssøk (FEST 2026-12-23): 1 treff (1 bør unngås). KI-utkast (Claude), vurdert av lege\nAnsvarlig: Test Lege"]) assert.ok(ns.includes(x), x + "\n" + ns);
+    assert.strictEqual(skrevet.length, 1);
+    assert.ok(!/Testesen|Kari|01015012345|Test Lege|HEMMELIG|Puls/.test(skrevet[0]), "navn og utelatte forslag sendes ikke");
+    console.log("\n" + ns + "\n");
+    // Claude leser det ferdige notatet uten klikk, og en retting går inn i notatet.
+    assert.ok(!/ikke besvart|ikke omtalt/.test(await p.textContent("#krav")), await p.textContent("#krav"));
     await p.waitForSelector("#sjekk .boks");
     assert.strictEqual(lest.length, 1);
+    assert.ok(lest[0].includes("LEGENS BESLUTNINGER\\nUtføres: Zopiklon trappes ned"));
     assert.ok(!/Testesen|Kari|01015012345|Test Lege|HEMMELIG/.test(lest[0]), "navn sendes ikke");
-    assert.strictEqual(await p.textContent("#gjenstar"), "Klar til å kopieres · 3 ting å se på");
+    assert.strictEqual(await p.textContent("#gjenstar"), "Klar til å kopieres · 2 ting å se på");
     assert.strictEqual(await p.locator("#sjekk b").count(), 0);
     assert.strictEqual(await p.locator("#sjekk button").count(), 1, "bare rettinger som treffer ett sted kan settes inn");
-    if (process.env.BILDE) { await p.setViewportSize({ width: 400, height: 900 }); await p.locator("#sjekk").scrollIntoViewIfNeeded(); await p.screenshot({ path: process.env.BILDE + ".sjekk.png" }); }
+    if (process.env.BILDE) { await p.setViewportSize({ width: 400, height: 900 }); await p.locator("#notat").scrollIntoViewIfNeeded(); await p.screenshot({ path: process.env.BILDE + ".sjekk.png" }); }
     funn = [];
     await p.click("#sjekk button");
     assert.match(await p.inputValue("#notat"), /Oppfølging: Søvn og fall på time om 4 uker\./);
     assert.strictEqual(await p.locator("#sjekk .boks").count(), 0);
-    // Interaksjonen navngis alltid, og legen kan si at den er vurdert.
-    await p.locator("#ix input").first().check();
-    assert.match(await p.inputValue("#notat"), /- Warfarin \+ Ibuprofen: .*Vurdert, ingen tiltak nødvendig\./);
     await p.waitForFunction(() => document.querySelector("#gjenstar").textContent === "Klar til å kopieres · ingen merknader");
-    assert.strictEqual(lest.length, 2, "samme notat leses ikke to ganger");
+    assert.strictEqual(lest.length, 2);
+    // Legens egne rettelser overskrives ikke når noe annet endres.
+    await p.fill("#notat", "Min tekst");
+    await p.locator("#steder button", { hasText: "Telefon" }).click();
+    assert.strictEqual(await p.inputValue("#notat"), "Min tekst");
+    await p.locator("#krav button", { hasText: "Bruk nytt notat" }).click();
+    assert.match(await p.inputValue("#notat"), /Gjennomført: på telefon/);
+    assert.strictEqual(skrevet.length, 1, "de formelle opplysningene krever ikke ny tekst fra Claude");
+    await p.locator("#steder button").first().click();
+    // Svarer ikke Claude, brukes notatet som er satt sammen av feltene.
+    skrivFeil = true;
+    await p.locator("#ix input").first().check();
+    await p.waitForSelector("#skrivNytt");
+    assert.match(await p.textContent("#krav"), /fikk ikke skrevet notatet: nede/);
+    assert.match(await p.inputValue("#notat"), /- Warfarin \+ Ibuprofen: .*Vurdert, ingen tiltak nødvendig\./);
+    skrivFeil = false;
+    await p.click("#skrivNytt");
+    await p.waitForFunction(() => /SAMLET/.test(document.querySelector("#notat").value));
+    assert.match(skrevet.at(-1), /Legen har vurdert at det ikke trengs tiltak/);
     await p.locator("#ix input").first().uncheck();
     // «Bestilt» gjelder bare oppfølgingen som sto der da legen krysset av.
     await p.check("#bestilt");
@@ -404,7 +448,7 @@ async function nettleser() {
     await p.click("#ingen");
     await p.waitForSelector("#ferdigStatus .ok");
     const nf = await p.inputValue("#ferdig");
-    for (const x of ["Behov: 78 år med fire faste", "Gjennomført: på legekontoret med pasienten til stede\nKonsultert: pasienten", "samstemt", "Vurdert: indikasjon", "KI-utkast (Claude), vurdert av lege", "- Warfarin + Ibuprofen (bør unngås): Kombinasjonen beholdes", "Tiltak: Legemidlene endres ikke nå. Oppfølging er planlagt, se under.", "- Metoprolol beholdes mot hypertensjon", "Oppfølging: Ikke tilgjengelig ved gjennomgangen, tas innen 2 uker: INR og BT.", "Ansvarlig: Test Lege"]) assert.ok(nf.includes(x), x + "\n" + nf);
+    for (const x of ["Behov: 78 år med fire faste", "Gjennomført: på legekontoret med pasienten til stede\nKonsultert: pasienten", "samstemt", "KI-utkast (Claude), vurdert av lege", "Vurdering:\n- Blødning: Warfarin videreføres", "Tiltak: Legemidlene endres ikke nå. Oppfølging er planlagt, se under.", "- Øvrige: Metoprolol", "Oppfølging: Innen 2 uker: Ikke tilgjengelig ved gjennomgangen, tas nå: INR og BT.", "Ansvarlig: Test Lege"]) assert.ok(nf.includes(x), x + "\n" + nf);
     assert.strictEqual((await p.evaluate(() => window.kopiert)).pop(), nf);
     const vf = await p.textContent("#ferdigVarsler");
     assert.match(vf, /Vurder endring likevel: Ibuprofen[\s\S]*Teksten sier «Pasienten ønsker»[\s\S]*sterkere: INR/);
