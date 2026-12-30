@@ -213,6 +213,11 @@
   // Første ord i navnet, så «Marevan 2,5 mg» kjennes igjen i løpende tekst.
   const stamme = (n) => clean(n).toLowerCase().split(/[\s,(]/)[0];
 
+  // Kan pasienten trolig ikke gi alle opplysningene selv, og er ingen andre
+  // spurt, skal legen ta stilling til om det trengs (vilkår i takst 2ld).
+  const trengerAndre = (s) => /demens|alzheimer|kognitiv\p{L}* (svikt|svekkelse)|(?<!\p{L})(mmse|moca)(?!\p{L})/iu.test(clean(s.behov) + " " + clean(s.sykdommer)) &&
+    !!s.konsultert.length && s.konsultert.every((k) => k === "pasienten") && !s.andreVurdert;
+
   // Det som gjør at notatet ikke henger sammen. Tom liste når alt stemmer.
   function skurrer(s) {
     const ut = [];
@@ -220,6 +225,15 @@
     const utfores = med.filter((t) => t.valg === "utfores");
     const kort = (t) => "«" + (clean(t.tekst).length > 60 ? clean(t.tekst).slice(0, 57) + "…" : clean(t.tekst)) + "»";
     motsigelser(s.tiltak).forEach((n) => ut.push(n + " har fått ulike svar i to forslag. Rett det ene, så notatet ikke motsier seg selv."));
+    const antall = new Map();
+    for (const t of med) if (!t.gjelder || t.gjelder === "legemiddel") for (const l of new Set((t.legemidler || []).map(clean))) antall.set(l, (antall.get(l) || new Set()).add(t));
+    for (const [l, i] of antall) if (i.size > 1 && new Set(Array.from(i, (t) => t.valg)).size === 1) ut.push(l + " står i " + i.size + " forslag. Samle det du vil ha med i ett, og utelat resten.");
+    const uten = med.filter((t) => t.valg === "uendret" && t.kategori && !(t.grunner || []).length && !/begrunnelse|fordi/i.test(t.tekst));
+    if (uten.length) ut.push("Uten begrunnelse for at det ikke endres: " + uten.map((t) => (t.legemidler || []).join(" + ") || kort(t)).join("; ") + ". Velg en begrunnelse under forslaget, eller skriv den i teksten.");
+    const alt = [s.behov].concat(med.map((t) => t.tekst)).map(clean).join(" ");
+    if (clean(s.blodtrykk) ? /ukjent blodtrykk/i.test(alt) : /blodtrykk|hypoten|hyperten/i.test(alt) && !/(?<!\p{L})bt(?!\p{L})|blodtrykk/iu.test(clean(s.oppfolging) + " " + utfores.map((t) => t.tekst).join(" ")))
+      ut.push(clean(s.blodtrykk) ? "Teksten sier at blodtrykket er ukjent, men det er fylt ut. Rett teksten." : "Blodtrykk har betydning for vurderingen, men er ikke fylt ut. Skriv det under Pasientopplysninger, eller når det skal måles under Oppfølging.");
+    if (clean(s.egfr) && /ukjent nyrefunksjon/i.test(alt)) ut.push("Teksten sier at nyrefunksjonen er ukjent, men eGFR er fylt ut. Rett teksten.");
     if (utfores.length && s.ingenTiltak) ut.push("Du har både valgt tiltak og krysset av for at ingen endring er nødvendig.");
     const alder = /^\d+$/.test(clean(s.alder)) && clean(s.alder);
     const iTekst = Array.from(clean(s.behov).matchAll(/(\d{2,3})[ -]år(?!\p{L}*\s+siden)/gu)).map((x) => x[1]);
@@ -229,9 +243,9 @@
     const faste = s.meds.filter((m) => m.type === "fast").length;
     if (n >= 0 && n !== faste) ut.push("Behovet sier " + f[1] + " faste legemidler, men " + faste + " er merket som faste i listen.");
     const tekster = med.map((t) => (clean(t.tekst) + " " + (t.legemidler || []).join(" ")).toLowerCase());
-    if (med.length || s.ingenTiltak) for (const i of s.interaksjoner || []) {
-      if (!i.med || !i.a || i.grad > 2) continue;
-      if (!tekster.some((t) => t.includes(stamme(i.a)) && t.includes(stamme(i.b)))) ut.push("Interaksjonen " + i.a + " + " + i.b + " står i notatet, men det står ikke hva du har bestemt. Legg den til i et tiltak, eller fjern krysset.");
+    for (const i of s.interaksjoner || []) {
+      if (!i.a || i.ok || !(i.grad <= 2)) continue;
+      if (!tekster.some((t) => t.includes(stamme(i.a)) && t.includes(stamme(i.b)))) ut.push("Interaksjonen " + i.a + " + " + i.b + " er ikke besvart. Skriv den inn i et forslag, eller kryss av under Interaksjoner for at den er vurdert.");
     }
     for (const t of utfores) {
       if (/(?<!\p{L})(foreslår|foreslås|anbefaler|anbefales|bør)(?!\p{L})/iu.test(t.tekst)) ut.push(kort(t) + " er skrevet som et råd, ikke som noe som er bestemt.");
@@ -277,7 +291,7 @@
     linje("Behov", s.behov);
     const antall = (t) => s.meds.filter((m) => m.type === t).length;
     linje("Gjennomført", s.sted);
-    linje("Konsultert", s.konsultert.join(", ") || ((s.kilder || []).length ? "ingen, vurdert av legen ut fra kildene" + (s.andreVurdert ? ". Det er vurdert som ikke nødvendig å innhente opplysninger fra andre" : "") : ""));
+    linje("Konsultert", s.konsultert.length ? s.konsultert.join(", ") + (s.andreVurdert ? ". Det er vurdert som ikke nødvendig å innhente opplysninger fra andre" : "") : ((s.kilder || []).length ? "ingen, vurdert av legen ut fra kildene" + (s.andreVurdert ? ". Det er vurdert som ikke nødvendig å innhente opplysninger fra andre" : "") : ""));
     linje("Kilder", (s.kilder || []).join(", "));
     const g = [];
     if (s.meds.length) {
@@ -303,12 +317,15 @@
         : f.funn.length ? f.funn.length + " treff" + (grader.length ? " (" + grader.join(", ") + ")" : "") : "ingen treff";
       const uten = (n, l) => (l.length ? ". " + n + ": " + l.join(", ") : "");
       L.push("Interaksjonssøk (FEST " + f.dato + "): " + res + uten("Ikke sjekket", f.ikkeSjekket) + uten("Ikke vurdert i FEST", f.ikkeVurdert) + ".");
-      s.interaksjoner.filter((i) => i.med).forEach((i) => L.push("- " + clean(i.tekst)));
+      // Treff som krever noe, navngis alltid.
+      s.interaksjoner.filter((i) => i.med || i.grad <= 2).forEach((i) => L.push("- " + clean(i.tekst) + (i.ok ? " Vurdert, ingen tiltak nødvendig." : "")));
     }
     const utf = s.tiltak.filter((t) => t.valg === "utfores" && clean(t.tekst));
-    if (utf.length) { L.push("Tiltak (prioritert):"); utf.forEach((t, i) => L.push(i + 1 + ". " + clean(t.tekst))); }
-    else if (s.ingenTiltak) L.push("Tiltak: Ingen endring nødvendig etter gjennomgangen.");
-    else if (ingenEndring(s)) L.push("Tiltak: Ingen endring nå.");
+    // Kontroller er også noe legen har bestemt. De står i Oppfølging, og «bestilt» bare når legen har krysset av.
+    const plan = !clean(s.oppfolging) ? "" : s.bestilt ? "Kontrollene under Oppfølging er bestilt eller satt opp." : "Oppfølging er planlagt, se under.";
+    if (utf.length) { L.push("Tiltak (prioritert):"); utf.forEach((t, i) => L.push(i + 1 + ". " + clean(t.tekst))); if (s.bestilt && plan) L.push(plan); }
+    else if (s.ingenTiltak) L.push(("Tiltak: Ingen endring nødvendig etter gjennomgangen. " + plan).trim());
+    else if (ingenEndring(s)) L.push(("Tiltak: Legemidlene endres ikke nå. " + plan).trim());
     const uen = s.tiltak.filter((t) => t.valg === "uendret" && clean(t.tekst));
     const ikkeNaa = (t) => t.gjelder === "nytt" || t.gjelder === "kontroll";
     for (const [tittel, liste] of [["Vurdert, beholdes uendret:", uen.filter((t) => !ikkeNaa(t))], ["Vurdert, ikke aktuelt nå:", uen.filter(ikkeNaa)]]) {
@@ -324,7 +341,7 @@
     return L.join("\n");
   }
 
-  const api = { samle, sammeNavn, tolkLinjer, utenFnr, finnAtc, interaksjoner, krav, utenPasient, SAMTALE, grunner, grunnTekst, motsigelser, notat };
+  const api = { samle, sammeNavn, tolkLinjer, utenFnr, finnAtc, interaksjoner, krav, utenPasient, SAMTALE, grunner, grunnTekst, motsigelser, trengerAndre, notat };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.LMG = api;
 })(typeof window !== "undefined" ? window : globalThis);
