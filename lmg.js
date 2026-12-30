@@ -40,6 +40,10 @@
   let sistUendret = null; // forslaget tastene A–D gjelder
   let oppfEgen = false; // legen har selv skrevet i Oppfølging
   let hentet = false;   // er noe hentet fra journalen siden sist panelet var tomt?
+  let skriv = { nokkel: "", status: "", svar: null, lofte: null }; // notatet Claude skriver ut fra beslutningene
+  let skrivTid = null;  // venter på at svarene skal stå stille før Claude skriver
+  let sistNotat = "";   // teksten panelet sist satte inn; avviker feltet, har legen rettet den
+  let kopierer = false;
   let sjekkTid = null;  // venter på at notatet skal stå stille før det leses gjennom
   let sjekk = { tekst: "", status: "", funn: [] }; // Claudes gjennomlesing av akkurat denne teksten
   let bekreftetUtenAndre = false; // bekreftet mens teksten sa at andre ikke trenger å spørres
@@ -71,6 +75,7 @@
     runde++;
     meds = []; tiltak = []; ixValg = {}; pasient = ""; brukteKi = false; hentet = false;
     behovForslag = false; behovGrunnlag = ""; sistUendret = null; oppfEgen = false; bekreftetUtenAndre = false; andreAvklart = ""; bestiltFor = "";
+    $("notat").value = sistNotat = "";
     FELT.forEach((f) => { $(f).value = ""; });
     $("ansvarlig").value = avsender;
     document.querySelectorAll('main input[type="checkbox"]').forEach((c) => { c.checked = false; });
@@ -344,10 +349,24 @@
     $("ingenHint").textContent = "Når du trykker, bekrefter du at ingen legemidler endres, at listen er " + (K.utenPasient(s) ? "kontrollert mot kildene" : "samstemt") +
       (ingenAndre(s) ? ", at det ikke er nødvendig å innhente opplysninger fra andre" : "") + ", og at du har vurdert " + VURDERT.filter(dekning).join(", ") + ". Claude skriver teksten ut fra journalen. Les den før du lagrer.";
     if (ferdig && ferdig.nokkel !== nokkel()) { ferdig.nokkel = nokkel(); $("ferdigStatus").replaceChildren(boks("Opplysningene er endret. Trykk «Ingen endringer» igjen for å få dem med i notatet.", "varsel")); }
+    // Når Claude skriver notatet samlet, svarer teksten selv på begrunnelser og interaksjoner.
+    s.skrives = brukteKi && skriv.status !== "feilet";
     const k = K.krav(s);
     const ut = [];
     if (k.mangler.length) ut.push(boks("Mangler for takst 2ld: " + k.mangler.join("; ") + ".", "feil"));
+    const kort = k.mangler.map((m) => m.replace(/ \(.*/, "").toLowerCase());
+    const uvalgt = tiltak.filter((t) => !t.valg).length;
+    if (uvalgt) kort.push(uvalgt + " forslag");
+    planSkriv(!kort.length && !ferdig, s);
+    const skrevet = skriv.status === "klar";
+    if (skrevet) k.skurrer = Array.from(new Set(k.skurrer.concat(K.kontrollSamlet(s, skriv.svar, skriv.nokkel))));
     k.skurrer.forEach((v) => ut.push(boks(v, "feil")));
+    if (skrevet && k.skurrer.length || skriv.status === "feilet") {
+      const b = skriv.status === "feilet" ? boks("Claude fikk ikke skrevet notatet: " + skriv.feil + " Notatet under er satt sammen av feltene.", "feil") : el("div");
+      const kn = el("button", "lett", "La Claude skrive på nytt"); kn.type = "button"; kn.id = "skrivNytt";
+      kn.onclick = () => { skriv = { nokkel: skriv.nokkel, data: skriv.data, status: "venter", svar: null }; tegnNotat(); skrivNotat(); };
+      b.append(el("div")); b.lastChild.append(kn); ut.push(b);
+    }
     const andre = K.trengerAndre(s);
     if (andre) {
       ut.push(andreBoks(() => { andreAvklart = s.konsultert.join(); tegnNotat(); }));
@@ -356,10 +375,7 @@
     k.varsler.forEach((v) => ut.push(boks(v, "varsel")));
     if (!ut.length) ut.push(boks("Behov, konsulterte og tiltak er dokumentert.", "ok"));
     $("krav").replaceChildren(...ut);
-    const kort = k.mangler.map((m) => m.replace(/ \(.*/, "").toLowerCase());
-    const uvalgt = tiltak.filter((t) => !t.valg).length;
-    if (uvalgt) kort.push(uvalgt + " forslag");
-    planSjekk(!kort.length);
+    planSjekk(skrevet);
     tegnSjekk(kort, k.skurrer.length + (andre ? 1 : 0));
     $("behovHint").hidden = !behovForslag;
     const antall = [["fast", "faste"], ["behov", "ved behov"], ["kur", "kur"], ["ukjent", "uten type"]]
@@ -368,30 +384,79 @@
     $("pasTittel").textContent = "Pasientopplysninger" + (s.alder || s.kjonn ? ": " + [s.kjonn, s.alder && s.alder + " år"].filter(Boolean).join(", ") : "");
     $("steder").childNodes.forEach((b, i) => b.setAttribute("aria-pressed", String(s.sted === STEDER[i][1])));
     $("ki").textContent = brukteKi ? "Vurder på nytt" : "Få forslag fra Claude";
-    $("notat").value = K.notat(s);
-    $("kopiStatus").replaceChildren();
+    if (!kopierer) $("kopiStatus").replaceChildren();
+    settNotat(skrevet ? K.samlet(s, skriv.svar) : K.notat(s));
+  }
+  // Det legen har rettet i notatet, overskrives aldri uten et klikk.
+  const rettet = () => $("notat").value !== sistNotat;
+  function settNotat(tekst) {
+    if (tekst !== sistNotat && rettet()) {
+      const b = boks("Notatet har dine rettelser, men opplysningene er endret siden. ", "varsel");
+      const kn = el("button", "lett", "Bruk nytt notat"); kn.type = "button";
+      kn.onclick = () => { $("notat").value = sistNotat; tegnNotat(); };
+      b.append(el("div")); b.lastChild.append(kn); $("krav").append(b);
+      return;
+    }
+    $("notat").value = sistNotat = tekst;
+  }
+
+  /* ---------- Claude skriver notatet ----------
+   * Starter av seg selv når alle forslagene er besvart, og bare når Claude alt er
+   * brukt for pasienten. Hvem som er konsultert, og legens navn, sendes ikke. */
+  function beslutninger(s) {
+    return tiltak.map((t, i) => ({ nr: i + 1, valg: t.valg === "uendret" && (t.gjelder === "nytt" || t.gjelder === "kontroll") ? "Ikke nå" : (VALG.find(([v]) => v === t.valg) || [])[1],
+      legemidler: t.legemidler || [], tekst: vask(t.tekst), risiko: vask(t.risiko || ""), bakgrunn: vask([t.funn, t.begrunnelse].filter(Boolean).join(" ")), grunner: (t.grunner || []).map((g) => K.grunnTekst(g, s)) }))
+      .filter((b) => b.tekst.trim() && b.valg !== "Utelat");
+  }
+  const tilClaude = (s) => ix.funn.map((f, n) => ({ a: f.a, b: f.b, grad: GRAD[f.grad] || "", konsekvens: f.konsekvens, ok: !!s.interaksjoner[n].ok }));
+  function planSkriv(klar, s) {
+    const data = klar && brukteKi ? Object.assign(grunnlag(), { interaksjoner: tilClaude(s), ikkeSjekket: ix.ikkeSjekket.concat(ix.ikkeVurdert),
+      behov: vask(s.behov), beslutninger: beslutninger(s), oppfolging: vask(s.oppfolging), faste: meds.filter((m) => m.type === "fast").length }) : null;
+    const nokkel = data ? JSON.stringify(data) : "";
+    if (nokkel === skriv.nokkel) return;
+    clearTimeout(skrivTid);
+    skriv = { nokkel, data, status: data ? "venter" : "", svar: null };
+    if (data) skrivTid = setTimeout(skrivNotat, 1500);
+  }
+  function skrivNotat() {
+    clearTimeout(skrivTid);
+    const min = skriv;
+    if (min.status !== "venter") return min.lofte;
+    min.status = "skriver"; tegnSjekk();
+    const tid = new Promise((ok) => setTimeout(() => ok({ ok: false, error: "Det tok for lang tid." }), 90000));
+    min.lofte = Promise.race([chrome.runtime.sendMessage({ action: "flkLmgNotat", data: min.data }), tid])
+      .catch((e) => ({ ok: false, error: (e && e.message) || String(e) }))
+      .then((r) => {
+        if (min !== skriv) return; // svarene er endret i mellomtiden
+        if (r && r.ok) { min.svar = { behov: r.behov, vurdering: r.vurdering, oppfolging: r.oppfolging }; min.status = "klar"; }
+        else { min.status = "feilet"; min.feil = (r && r.error) || "Ukjent feil."; }
+        tegnNotat();
+      });
+    return min.lofte;
   }
   // Bare standardvalg sendes fra «Konsultert»: fritekst der kan være navn på pårørende.
   function sjekkTekst() {
     const s = tilstand();
     s.ansvarlig = "";
     s.konsultert = krysset("konsultert").concat($("konsultertAnnet").value.trim() ? "andre" : []);
-    return vask(K.notat(s));
+    return vask(K.samlet(s, skriv.svar));
   }
-  // Når alt er fylt ut, leser Claude notatet samlet. Det krever ingen klikk og
-  // hindrer aldri kopiering. Bare når Claude alt er brukt for pasienten.
+  // Det legen har bestemt, som gjennomlesingen sammenligner notatet med.
+  const fasit = (s) => beslutninger(s).map((b) => b.valg + ": " + b.tekst + (b.grunner.length ? " Begrunnelse: " + b.grunner.join(", ") + "." : "")).concat("Oppfølging: " + (vask(s.oppfolging) || "(tom)")).join("\n");
+  // Når notatet er skrevet, leser Claude det samlet. Det krever ingen klikk og
+  // hindrer aldri kopiering.
   function planSjekk(klar) {
     clearTimeout(sjekkTid);
-    const tekst = klar && brukteKi ? sjekkTekst() : "";
+    const tekst = klar ? sjekkTekst() : "";
     if (tekst === sjekk.tekst) return;
     sjekk = { tekst, status: "", funn: [] };
-    if (tekst) sjekkTid = setTimeout(lesGjennom, 1500);
+    if (tekst) sjekkTid = setTimeout(lesGjennom, 500);
   }
   async function lesGjennom() {
     const min = sjekk;
     min.status = "leser"; tegnSjekk();
     let r;
-    try { r = await chrome.runtime.sendMessage({ action: "flkLmgSjekk", data: { notat: min.tekst, legemidler: meds.map((m) => [m.navn, m.styrke].filter(Boolean).join(" ") + " (" + m.type + ")") } }); }
+    try { r = await chrome.runtime.sendMessage({ action: "flkLmgSjekk", data: { notat: min.tekst, beslutninger: fasit(tilstand()), legemidler: meds.map((m) => [m.navn, m.styrke].filter(Boolean).join(" ") + " (" + m.type + ")") } }); }
     catch (e) { r = null; }
     if (min !== sjekk) return; // notatet er endret i mellomtiden
     min.status = r && r.ok ? "lest" : "feilet";
@@ -401,6 +466,14 @@
   // Stedet i skjemaet teksten kommer fra. Bare når den står nøyaktig ett sted.
   function rettested(fra) {
     if (!fra || fra.length < 4) return null;
+    // Har legen rettet notatet selv, rettes teksten der den står.
+    if (rettet()) return $("notat").value.split(fra).length === 2 ? (til) => { $("notat").value = $("notat").value.replace(fra, () => til); sjekk.funn = sjekk.funn.filter((f) => f.fra !== fra); } : null;
+    if (skriv.svar) {
+      const felt = [[skriv.svar, "behov"]].concat(skriv.svar.vurdering.map((v) => [v, "tekst"]), skriv.svar.oppfolging.flatMap((o) => [[o, "naar"], [o, "hva"]]));
+      const treff = felt.filter(([o, f]) => o[f].includes(fra));
+      if (treff.length === 1 && treff[0][0][treff[0][1]].split(fra).length === 2) { const [o, f] = treff[0]; return (til) => { o[f] = o[f].replace(fra, () => til); }; }
+      if (treff.length) return null;
+    }
     const steder = [];
     for (const t of tiltak) if (t.valg && t.valg !== "nei" && t.tekst.includes(fra)) steder.push((til) => {
       t.tekst = t.tekst.replace(fra, () => til);
@@ -420,7 +493,7 @@
   function tegnSjekk(kort, skurrer) {
     if (kort) { sistKort = kort; sistSkurrer = skurrer; }
     const n = sistSkurrer + sjekk.funn.length;
-    const slutt = n ? " · " + n + " ting å se på" : sjekk.status === "leser" ? " · leses gjennom …"
+    const slutt = /venter|skriver/.test(skriv.status) ? " · Claude skriver notatet …" : n ? " · " + n + " ting å se på" : sjekk.status === "leser" ? " · leses gjennom …"
       : sjekk.status === "lest" ? " · ingen merknader" : sjekk.status === "feilet" ? " · ikke lest gjennom" : "";
     $("gjenstar").textContent = sistKort.length ? "Gjenstår: " + sistKort.join(", ") : "Klar til å kopieres" + slutt;
     $("sjekk").replaceChildren(...sjekk.funn.map((f) => {
@@ -550,33 +623,31 @@
     const mitt = { nokkel: nokkel() };
     const s = tilstand();
     const data = grunnlag();
-    data.interaksjoner = ix.funn.map((f) => ({ a: f.a, b: f.b, grad: GRAD[f.grad] || "", konsekvens: f.konsekvens }));
-    data.besvares = s.interaksjoner.map((i, n) => ({ nr: n + 1, a: i.a, b: i.b, grad: i.grad })).filter((i) => i.grad <= 2);
+    data.uendret = true;
+    data.interaksjoner = tilClaude(s);
     data.ikkeSjekket = ix.ikkeSjekket.concat(ix.ikkeVurdert);
     // Det legen alt har svart, og risikoene Claude har funnet, skal være med videre.
     data.risikoer = tiltak.filter((t) => t.kategori && t.valg !== "nei").map((t) => vask(t.risiko || t.funn || "")).filter(Boolean);
     data.avgjort = tiltak.filter((t) => t.valg === "uendret").map((t) => vask(t.tekst) + (t.grunner.length ? " Legens begrunnelse: " + t.grunner.join(", ") + "." : ""));
     let r;
-    try { r = await chrome.runtime.sendMessage({ action: "flkLmgUendret", data }); }
+    try { r = await chrome.runtime.sendMessage({ action: "flkLmgNotat", data }); }
     catch (e) { r = { ok: false, error: (e && e.message) || String(e) }; }
     if (min !== runde) return; // pasienten er byttet i mellomtiden
     $("ingen").disabled = false;
     if (!r || !r.ok) { status(boks((r && r.error) || "Ukjent feil.", "feil")); return; }
 
-    const svar = new Map(r.interaksjoner.map((i) => [i.nr, i.vurdering]));
     const n = Object.assign({}, s, {
-      bekreft: true, samstemt: true, ingenTiltak: false, bestilt: false, vurdert: VURDERT.filter(dekning),
-      andreVurdert: ingenAndre(s) || s.andreVurdert, behov: r.behov, oppfolging: r.oppfolging,
-      tiltak: r.vurderinger.map((v) => ({ valg: "uendret", gjelder: "legemiddel", legemidler: v.legemidler, tekst: v.tekst, grunner: [] })),
-      interaksjoner: s.interaksjoner.map((i, nr) => Object.assign({}, i, { svar: i.grad <= 2 ? svar.get(nr + 1) || "" : "" })),
-      stotte: s.stotte.filter((x) => !/^KI/.test(x)).concat("KI-utkast (Claude), vurdert av lege")
+      bekreft: true, samstemt: true, ingenTiltak: false, bestilt: false, vurdert: VURDERT.filter(dekning), skrives: true, friOppfolging: true,
+      andreVurdert: ingenAndre(s) || s.andreVurdert, behov: r.behov, oppfolging: K.samletOppfolging(r),
+      tiltak: meds.map((m) => ({ valg: "uendret", gjelder: "legemiddel", legemidler: [m.navn], tekst: "", grunner: [] }))
     });
     ferdig = mitt;
     document.body.classList.add("ferdig");
     $("ferdigDel").hidden = false;
-    $("ferdig").value = K.notat(n);
-    const kilde = JSON.stringify(data);
-    const ut = r.frarades.map((x) => boks("Vurder endring likevel: " + x, "feil")).concat(K.kontrollUendret(n, kilde).map((x) => boks(x, "feil")));
+    $("ferdig").value = K.samlet(n, r);
+    const kilde = JSON.stringify(data) + " " + meds.filter((m) => m.type === "fast").length + " " + meds.length;
+    const ut = r.frarades.map((x) => boks("Vurder endring likevel: " + x, "feil"))
+      .concat(Array.from(new Set(K.krav(n).skurrer.concat(K.kontrollSamlet(n, r, kilde)))).map((x) => boks(x, "feil")));
     if (K.trengerAndre(n)) ut.push(andreBoks(() => {
       $("ferdig").value = $("ferdig").value.replace(/^Konsultert: .*$/m, (l) => l + ". Det er vurdert som ikke nødvendig å innhente opplysninger fra andre");
       kopier("ferdig", "ferdigStatus");
@@ -588,7 +659,7 @@
     if (ferdig !== mitt) return;
 
     // Gjennomlesing til slutt, uten legens navn og navn på andre konsulterte.
-    const uten = vask(K.notat(Object.assign({}, n, { ansvarlig: "", konsultert: krysset("konsultert").concat($("konsultertAnnet").value.trim() ? "andre" : []) })));
+    const uten = vask(K.samlet(Object.assign({}, n, { ansvarlig: "", konsultert: krysset("konsultert").concat($("konsultertAnnet").value.trim() ? "andre" : []) }), r));
     const linje = el("p", "hint", "Claude leser gjennom notatet …");
     $("ferdigVarsler").append(linje);
     const q = await chrome.runtime.sendMessage({ action: "flkLmgSjekk", data: { notat: uten, legemidler: meds.map((m) => m.navn + " (" + m.type + ")") } }).catch(() => null);
@@ -629,6 +700,15 @@
     return annen;
   }
   async function kopier(felt = "notat", status = "kopiStatus") {
+    // Er Claude ikke ferdig med notatet, kopieres det straks det er klart.
+    if (felt === "notat" && !rettet() && /venter|skriver/.test(skriv.status)) {
+      if (kopierer) return;
+      const min = runde;
+      kopierer = true;
+      $("kopiStatus").replaceChildren(boks("Claude skriver notatet. Det kopieres når det er klart …"));
+      try { while (min === runde && !rettet() && /venter|skriver/.test(skriv.status)) await skrivNotat(); } finally { kopierer = false; }
+      if (min !== runde) return;
+    }
     const annen = await annenPasient();
     const st = $(status);
     try {
@@ -684,7 +764,7 @@
   $("kopier").onclick = () => kopier();
   $("ingen").onclick = ingenEndringer;
   $("ferdigKopier").onclick = () => kopier("ferdig", "ferdigStatus");
-  $("ferdigLukk").onclick = lukkFerdig;
+  $("ferdigLukk").onclick = () => { lukkFerdig(); tegnNotat(); };
   $("tilInnst").onclick = () => chrome.runtime.openOptionsPage();
   $("giTilgang").onclick = async () => {
     if (await chrome.permissions.request(TILGANG)) { $("tilgang").hidden = true; oppdaterFest(); hent(false); }
