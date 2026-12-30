@@ -24,7 +24,7 @@
   const GRAD = { 1: "Bør unngås", 2: "Forholdsregler bør tas", 3: "Ingen tiltak nødvendig" };
   const FELT = ["alder", "kjonn", "blodtrykk", "egfr", "prover", "sykdommer", "plager", "maal", "behov", "sted",
     "konsultertAnnet", "oppfolging", "ansvarlig"];
-  const KRYSS = ["bekreft", "samstemt", "ingenTiltak", "listeOppdatert"];
+  const KRYSS = ["bekreft", "samstemt", "ingenTiltak", "listeOppdatert", "bestilt"];
 
   let meds = [];
   let tiltak = [];
@@ -43,6 +43,8 @@
   let sjekkTid = null;  // venter på at notatet skal stå stille før det leses gjennom
   let sjekk = { tekst: "", status: "", funn: [] }; // Claudes gjennomlesing av akkurat denne teksten
   let bekreftetUtenAndre = false; // bekreftet mens teksten sa at andre ikke trenger å spørres
+  let andreAvklart = "";  // hvem som var konsultert da legen avklarte at andre ikke trengs
+  let bestiltFor = "";    // oppfølgingen som sto der da legen krysset av for bestilt
   let runde = 0;        // øker når pasienten byttes, så sene KI-svar forkastes
 
   function el(tag, cls, text) {
@@ -68,7 +70,7 @@
   function tom() {
     runde++;
     meds = []; tiltak = []; ixValg = {}; pasient = ""; brukteKi = false; hentet = false;
-    behovForslag = false; behovGrunnlag = ""; sistUendret = null; oppfEgen = false; bekreftetUtenAndre = false;
+    behovForslag = false; behovGrunnlag = ""; sistUendret = null; oppfEgen = false; bekreftetUtenAndre = false; andreAvklart = ""; bestiltFor = "";
     FELT.forEach((f) => { $(f).value = ""; });
     $("ansvarlig").value = avsender;
     document.querySelectorAll('main input[type="checkbox"]').forEach((c) => { c.checked = false; });
@@ -193,9 +195,11 @@
       if (f.situasjon) k.append(el("p", "", "Gjelder: " + f.situasjon));
       if (f.handtering) k.append(el("p", "", "Håndtering: " + f.handtering));
       const l = el("label", "kryss");
-      const c = el("input"); c.type = "checkbox"; c.checked = v.med;
-      c.onchange = () => { v.med = c.checked; tegnNotat(); };
-      l.append(c, " Ta med i notatet");
+      // Treff som krever noe, står alltid i notatet. Legen kan si at de er vurdert.
+      const felt = f.grad <= 2 ? "ok" : "med";
+      const c = el("input"); c.type = "checkbox"; c.checked = !!v[felt];
+      c.onchange = () => { v[felt] = c.checked; tegnNotat(); };
+      l.append(c, f.grad <= 2 ? " Vurdert, ingen tiltak nødvendig" : " Ta med i notatet");
       k.append(l);
       if (f.grad === 3) lave.append(k); else ut.push(k);
     }
@@ -228,7 +232,7 @@
   // forslag ikke aktuelt, går risikoen ut av behovet også.
   function tegnBehov() {
     if (!behovForslag) return;
-    const r = tiltak.filter((t) => t.valg !== "nei" && t.alvorlighet !== "lav").map((t) => (t.risiko || "").trim().replace(/\.$/, "")).filter(Boolean);
+    const r = tiltak.filter((t) => t.valg !== "nei" && (t.gjelder === "legemiddel" || t.alvorlighet !== "lav")).map((t) => (t.risiko || "").trim().replace(/\.$/, "")).filter(Boolean);
     $("behov").value = behovGrunnlag + (r.length ? " Risiko som er vurdert: " + Array.from(new Set(r)).join("; ") + "." : "");
   }
   // Oppfølging fylles fra det som utføres, og fra kontroller som trengs når et
@@ -313,7 +317,9 @@
     s.konsultert = krysset("konsultert").concat($("konsultertAnnet").value.trim() || []);
     s.kilder = krysset("kilder");
     s.vurdert = krysset("vurdert");
-    s.andreVurdert = s.bekreft && bekreftetUtenAndre && ingenAndre(s);
+    s.andreVurdert = ingenAndre(s) ? s.bekreft && bekreftetUtenAndre : !!andreAvklart && andreAvklart === s.konsultert.join();
+    // Endres oppfølgingen, gjelder ikke krysset for bestilt lenger.
+    if (s.bestilt && s.oppfolging !== bestiltFor) { s.bestilt = false; $("bestilt").checked = false; }
     s.interaksjoner = ix.funn.map((f) => Object.assign({ a: f.a, b: f.b, grad: f.grad }, ixValg[[f.a, f.b, f.konsekvens].join("|")]));
     s.sok = ix;
     s.stotte = [];
@@ -332,6 +338,15 @@
     const ut = [];
     if (k.mangler.length) ut.push(boks("Mangler for takst 2ld: " + k.mangler.join("; ") + ".", "feil"));
     k.skurrer.forEach((v) => ut.push(boks(v, "feil")));
+    const andre = K.trengerAndre(s);
+    if (andre) {
+      const b = boks("Pasienten har nedsatt kognisjon, og bare pasienten er konsultert. Kryss av under Konsultert hvis du har snakket med pårørende eller hjemmesykepleien.", "feil");
+      const kn = el("button", "lett", "Ikke nødvendig å spørre andre"); kn.type = "button";
+      kn.onclick = () => { andreAvklart = s.konsultert.join(); tegnNotat(); };
+      b.append(el("div")); b.lastChild.append(kn);
+      ut.push(b);
+    }
+    $("bestiltRad").hidden = !s.oppfolging.trim();
     k.varsler.forEach((v) => ut.push(boks(v, "varsel")));
     if (!ut.length) ut.push(boks("Behov, konsulterte og tiltak er dokumentert.", "ok"));
     $("krav").replaceChildren(...ut);
@@ -339,7 +354,7 @@
     const uvalgt = tiltak.filter((t) => !t.valg).length;
     if (uvalgt) kort.push(uvalgt + " forslag");
     planSjekk(!kort.length);
-    tegnSjekk(kort, k.skurrer.length);
+    tegnSjekk(kort, k.skurrer.length + (andre ? 1 : 0));
     $("behovHint").hidden = !behovForslag;
     const antall = [["fast", "faste"], ["behov", "ved behov"], ["kur", "kur"], ["ukjent", "uten type"]]
       .map(([t, n]) => [meds.filter((m) => m.type === t).length, n]).filter(([a]) => a).map((a) => a.join(" "));
@@ -542,6 +557,7 @@
     };
     $("steder").append(b);
   }
+  $("bestilt").onchange = () => { bestiltFor = $("bestilt").checked ? $("oppfolging").value : ""; };
   $("bekreft").onchange = () => {
     const paa = $("bekreft").checked;
     $("samstemt").checked = paa;
@@ -589,7 +605,7 @@
   }
   ["egfr", "prover"].forEach((f) => $(f).addEventListener("input", synk));
   FELT.forEach((f) => $(f).addEventListener("input", tegnNotat));
-  document.querySelector("main").addEventListener("change", (e) => { if (e.target.closest("#konsultert, #kilder")) { synk(); tegnTiltak(); tegnNotat(); } else if (e.target.closest("#vurdert") || KRYSS.includes(e.target.id)) tegnNotat(); });
+  document.querySelector("main").addEventListener("change", (e) => { if (e.target.closest("#konsultert, #kilder")) { andreAvklart = ""; synk(); tegnTiltak(); tegnNotat(); } else if (e.target.closest("#vurdert") || KRYSS.includes(e.target.id)) tegnNotat(); });
   chrome.storage.onChanged.addListener((c, omr) => { if (omr === "sync" && c.settings) innstillinger(); });
 
   (async () => {

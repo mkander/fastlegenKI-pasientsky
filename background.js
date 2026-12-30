@@ -437,8 +437,8 @@ const LMG_SCHEMA = {
           begrunnelse: { type: "string", description: "Kort faglig begrunnelse knyttet til opplysningene om pasienten. Råd til legen, alternativer og forbehold hører hjemme her." },
           tiltak: { type: "string", description: "Journaltekst hvis legen velger å gjennomføre: beslutning i presens med kort begrunnelse, f.eks. «Zopiklon trappes ned over fire uker pga. fallfare.»" },
           senere: { type: "string", description: "Journaltekst hvis legen utsetter: hva som skal vurderes senere og hvorfor, f.eks. «Nedtrapping av zopiklon pga. fallfare, ved neste kontroll innen 3 måneder.» Ta alltid med når." },
-          uendret: { type: "string", description: "Journaltekst hvis legen beholder dagens behandling: hva som er vurdert, og at det ikke endres, f.eks. «Zopiklon videreføres uendret, vurdert opp mot fallfare.» Ved noe nytt: «X startes ikke nå, vurdert pga. …». Ved kontroll: «X tas ikke nå, vurdert pga. …». Ikke dikt opp legens begrunnelse; den legger legen til selv." },
-          risiko: { type: "string", description: "Risikoen eller problemet som stikkord uten punktum, til setningen om behov, f.eks. «fallfare ved zopiklon»." },
+          uendret: { type: "string", description: "Journaltekst hvis legen beholder dagens behandling: hva som er vurdert, og at det ikke endres, f.eks. «Zopiklon videreføres uendret mot søvnvansker, vurdert opp mot fallfare.» Ta med hva legemiddelet brukes mot når det er oppgitt. Skriv ikke at det har effekt. Ved noe nytt: «X startes ikke nå, vurdert pga. …». Ved kontroll: «X tas ikke nå, vurdert pga. …». Ikke dikt opp legens begrunnelse; den legger legen til selv." },
+          risiko: { type: "string", description: "Risikoene som teksten i «uendret» nevner, som stikkord uten punktum, til setningen om behov, f.eks. «fallfare ved zopiklon». Høyst 10 ord. Er problemet uklar indikasjon, skriv det." },
           oppfolging: { type: "string", description: "Kontroll som trengs hvis tiltaket gjennomføres, med tidspunkt, f.eks. «BT om 4 uker». Tom hvis ingen." },
           oppfolgingUendret: { type: "string", description: "Kontroll som trengs hvis legemiddelet beholdes uendret på tross av risikoen, med tidspunkt, f.eks. «Kreatinin og kalium innen 4 uker». Tom hvis ingen, og ved nytt eller kontroll." }
         },
@@ -474,7 +474,7 @@ Bruk norske retningslinjer og anerkjente kriterier for eldre (NORGEP, STOPP/STAR
 - Bruk bare opplysningene du får. Ikke anta diagnoser, prøvesvar, varighet eller plager som ikke står der. Mangler noe viktig, skriv det under "mangler".
 - Interaksjonene i oppgaven er slått opp i FEST og står i notatet. Alle som bør unngås eller krever forholdsregler, skal være vurdert i ett forslag, med begge legemidlene nevnt ved navn i både "tiltak", "senere" og "uendret". Har et av legemidlene alt et forslag, ta interaksjonen med der. De som ikke krever tiltak, nevnes bare når du har noe konkret. Ser du en annen viktig interaksjon, skriv at den ikke er funnet i FEST og bør kontrolleres.
 - Legemidler under "ikke sjekket" er ikke slått opp. Si aldri at de er uten interaksjoner.
-- Hvert legemiddel står i høyst ett forslag. Er det flere problemer med samme legemiddel, samle dem i ett forslag med én samlet beslutning. Gjelder problemet to legemidler sammen, f.eks. dobbeltbehandling eller en interaksjon, lag ett forslag for begge, eller legg det til forslaget for det legemiddelet som bør endres.
+- Hvert legemiddel står i høyst ett forslag. Er det flere problemer med samme legemiddel, samle dem i ett forslag med én samlet beslutning. Slå heller ikke sammen ulike legemidler i ett forslag. Gjelder problemet to legemidler sammen, f.eks. en interaksjon, legg det til forslaget for det legemiddelet som det er mest aktuelt å endre, og nevn det andre i teksten. Eneste unntak er dobbeltbehandling, der begge kan stå i samme forslag hvis ingen av dem har et annet. Gå gjennom listen din til slutt, og slå sammen forslag som gjelder samme legemiddel.
 - Forslagene skal henge sammen: legen kan svare ulikt på hvert av dem, og ingen kombinasjon av svar skal gi et notat som motsier seg selv.
 - En kontroll som følger opp et legemiddel eller en risiko ved det, hører hjemme i "oppfolging" og "oppfolgingUendret" i forslaget om legemiddelet, ikke i et eget forslag. Lag bare eget forslag for prøver og utredning som står på egne ben.
 - Et tiltak inneholder bare det som hører til funnet. Ikke heng på prøver som gjelder noe annet.
@@ -553,6 +553,7 @@ const LMG_SJEKK_PROMPT = `Du leser gjennom et ferdig journalnotat fra en legemid
 - En risiko i «Behov», eller en interaksjon som bør unngås eller krever forholdsregler, ikke er besvart i tiltak, beholdes uendret, ikke aktuelt nå, vurderes senere eller oppfølging.
 - En begrunnelse ikke passer til det den begrunner.
 - Et tiltak er uklart, betinget eller formulert som et råd, slik at det ikke går fram hva som er bestemt.
+- Et legemiddel beholdes selv om indikasjonen er uklar eller risikoen høy, og teksten ikke sier hvorfor. Si fra bare når begrunnelsen som står der, ikke svarer på problemet; at begrunnelsen mangler helt, kontrolleres et annet sted.
 - Et tiltak mangler begrunnelse, eller en prøve er knyttet til et legemiddel den ikke gjelder.
 - Noe utsettes eller skal kontrolleres uten at det står når.
 - «Behov» eller tiltakene er så generelle at de kunne stått hos hvem som helst. Helfo underkjenner standardfraser uten opplysninger om den enkelte pasienten.

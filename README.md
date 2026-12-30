@@ -160,7 +160,8 @@ som standard) starter `Alt+L` alt, også for neste pasient når panelet er åpen
    PasientSky, og brukes bare når navnet er det samme som i SFM.
 2. **Interaksjoner** slås opp lokalt i FEST. Legemidler som ikke gjenkjennes,
    vises som «Ikke sjekket». Resultatet av søket står alltid i
-   notatet, også uten treff. «Bør unngås» og «forholdsregler» listes, og kan krysses bort.
+   notatet, også uten treff. «Bør unngås» og «forholdsregler» navngis alltid, og legen
+   kan krysse av for at de er vurdert uten tiltak.
 3. **Claude** gir forslag legen må ta stilling til ett for ett: utføres,
    senere, uendret eller utelat. «Uendret» står i notatet som vurdert, med
    en frivillig begrunnelse fra legen (tast `A`–`D`). For prøver og nye legemidler
@@ -172,7 +173,8 @@ som standard) starter `Alt+L` alt, også for neste pasient når panelet er åpen
    Når alt er fylt ut, leser Claude hele notatet én gang og sier bare fra hvis noe
    ikke henger sammen. Faste regler kontrollerer det samme uten Claude: alder og antall
    faste legemidler i behovet, interaksjoner uten beslutning, råd eller betingelser
-   i tiltakene, og tom oppfølging. Kontrollen hindrer aldri kopiering, og er ingen
+   i tiltakene, tom oppfølging, legemidler som beholdes uten begrunnelse eller står i
+   flere forslag, blodtrykk som mangler, og nedsatt kognisjon når bare pasienten er spurt. Kontrollen hindrer aldri kopiering, og er ingen
    garanti for at notatet godtas av Helfo. Tiltak skrives som
    beslutninger, med egen tekst når de utsettes. Nyrefunksjon står bare som
    vurdert når eGFR eller kreatinin er fylt ut. Claude skriver også teksten om behov. Den
