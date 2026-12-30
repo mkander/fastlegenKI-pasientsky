@@ -159,9 +159,9 @@ som standard) starter `Alt+L` alt, også for neste pasient når panelet er åpen
    Legemidler kan også limes inn. Alder og kjønn leses fra pasientlinjen øverst i
    PasientSky, og brukes bare når navnet er det samme som i SFM.
    **Ingen endringer: skriv og kopier notat** øverst er for når alle legemidlene
-   beholdes. Ett klikk henter journalen ved behov, og Claude skriver behovet, en
-   begrunnelse for hvert legemiddel og hver interaksjon, en samlet vurdering og en
-   plan. Notatet kopieres, og kan rettes i panelet. Panelet sier fra når teksten
+   beholdes. Ett klikk henter journalen ved behov, og Claude skriver kort om behovet,
+   hvorfor legemidler med risiko og interaksjoner beholdes, og en plan. Legemidler
+   uten særskilt risiko samles på én linje. Notatet kopieres, og kan rettes i panelet. Panelet sier fra når teksten
    påstår noe som ikke står i grunnlaget, når et legemiddel ikke er omtalt, og når
    Claude mener noe likevel bør endres. Klikket er legens bekreftelse på det som
    står under knappen. Standard er på kontoret med pasienten til stede.

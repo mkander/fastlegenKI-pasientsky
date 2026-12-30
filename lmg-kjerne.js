@@ -305,11 +305,12 @@
   // Kontroll av notatet som skrives når ingenting endres.
   function kontrollUendret(s, kilde) {
     const ut = krav(s).skurrer;
-    const glemt = s.meds.filter((m) => !s.tiltak.some((t) => (t.legemidler || []).some((l) => virkestoff(l) === virkestoff(m.navn)) || nevnt(clean(t.tekst).toLowerCase(), m.navn)));
+    const glemt = s.meds.filter((m) => !s.tiltak.some((t) => (t.legemidler || []).some((l) => virkestoff(l) === virkestoff(m.navn)) || nevnt(clean(t.tekst).toLowerCase(), m.navn)) &&
+      !s.interaksjoner.some((i) => clean(i.svar) && (i.a === m.navn || i.b === m.navn)));
     if (glemt.length) ut.push("Ikke omtalt i vurderingen: " + glemt.map((m) => m.navn).join("; ") + ".");
     if (!clean(s.oppfolging)) ut.push("Oppfølging er tom.");
     else if (!harTid(s.oppfolging)) ut.push("Oppfølgingen mangler tidspunkt.");
-    const tekst = [s.behov, s.konklusjon, s.oppfolging].concat(s.tiltak.map((t) => t.tekst), s.interaksjoner.map((i) => i.svar || "")).join("\n");
+    const tekst = [s.behov, s.oppfolging].concat(s.tiltak.map((t) => t.tekst), s.interaksjoner.map((i) => i.svar || "")).join("\n");
     pastander(tekst, kilde).forEach((p) => ut.push("Teksten sier «" + p + "», men det står ikke i grunnlaget. Kontroller at det stemmer, eller stryk det."));
     return ut;
   }
@@ -350,9 +351,8 @@
       const uten = (n, l) => (l.length ? ". " + n + ": " + l.join(", ") : "");
       L.push("Interaksjonssøk (FEST " + f.dato + "): " + res + uten("Ikke sjekket", f.ikkeSjekket) + uten("Ikke vurdert i FEST", f.ikkeVurdert) + ".");
       // Treff som krever noe, navngis alltid.
-      s.interaksjoner.filter((i) => i.med || i.grad <= 2).forEach((i) => L.push("- " + clean(i.tekst) + (clean(i.svar) ? ". Vurdering: " + clean(i.svar) : i.ok ? " Vurdert, ingen tiltak nødvendig." : "")));
+      s.interaksjoner.filter((i) => i.med || i.grad <= 2).forEach((i) => L.push(clean(i.svar) ? "- " + i.a + " + " + i.b + " (" + (i.grad === 1 ? "bør unngås" : "forholdsregler bør tas") + "): " + clean(i.svar) : "- " + clean(i.tekst) + (i.ok ? " Vurdert, ingen tiltak nødvendig." : "")));
     }
-    linje("Samlet vurdering", s.konklusjon);
     const utf = s.tiltak.filter((t) => t.valg === "utfores" && clean(t.tekst));
     // Kontroller er også noe legen har bestemt. De står i Oppfølging, og «bestilt» bare når legen har krysset av.
     const plan = !clean(s.oppfolging) ? "" : s.bestilt ? "Kontrollene under Oppfølging er bestilt eller satt opp." : "Oppfølging er planlagt, se under.";

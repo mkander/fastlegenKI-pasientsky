@@ -566,7 +566,7 @@
     const svar = new Map(r.interaksjoner.map((i) => [i.nr, i.vurdering]));
     const n = Object.assign({}, s, {
       bekreft: true, samstemt: true, ingenTiltak: false, bestilt: false, vurdert: VURDERT.filter(dekning),
-      andreVurdert: ingenAndre(s) || s.andreVurdert, behov: r.behov, oppfolging: r.oppfolging, konklusjon: r.konklusjon,
+      andreVurdert: ingenAndre(s) || s.andreVurdert, behov: r.behov, oppfolging: r.oppfolging,
       tiltak: r.vurderinger.map((v) => ({ valg: "uendret", gjelder: "legemiddel", legemidler: v.legemidler, tekst: v.tekst, grunner: [] })),
       interaksjoner: s.interaksjoner.map((i, nr) => Object.assign({}, i, { svar: i.grad <= 2 ? svar.get(nr + 1) || "" : "" })),
       stotte: s.stotte.filter((x) => !/^KI/.test(x)).concat("KI-utkast (Claude), vurdert av lege")

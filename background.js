@@ -533,15 +533,15 @@ async function legemiddelgjennomgang(d, uendret) {
 const LMG_UENDRET_SCHEMA = {
   type: "object",
   properties: {
-    behov: { type: "string", description: "Hvorfor gjennomgangen var medisinsk nødvendig: alder, antall faste legemidler, relevante sykdommer og plager, og risikoene som er vurdert. To til tre setninger." },
+    behov: { type: "string", description: "Hvorfor gjennomgangen var medisinsk nødvendig: alder, antall faste legemidler, relevante sykdommer og plager, og de viktigste risikoene som stikkord. Én til to setninger, høyst 45 ord. Ingen forklaring av risikoene her." },
     vurderinger: {
       type: "array",
-      description: "Vurderingen av hvert legemiddel, viktigst først. Alle legemidlene i listen skal være med, hvert i nøyaktig ett punkt. Legemidler uten særlig risiko kan samles i ett punkt til slutt.",
+      description: "Viktigst først. Ett punkt for hvert legemiddel med reell risiko eller uavklart indikasjon, og ett felles punkt til slutt for resten. Hvert legemiddel står i høyst ett punkt. Et legemiddel som er ferdig begrunnet under «interaksjoner», utelates her.",
       items: {
         type: "object",
         properties: {
           legemidler: { type: "array", items: { type: "string" }, description: "Navn, skrevet som i listen." },
-          tekst: { type: "string", description: "Journaltekst, én til tre setninger: hva det brukes mot, hvilken risiko som er vurdert, og hvorfor det beholdes. Begynn med navnet." }
+          tekst: { type: "string", description: "Journaltekst, én setning på høyst 25 ord: virkestoffet, hva det brukes mot, risikoen som er vurdert, og hvorfor det beholdes. F.eks. «Zopiklon (søvnvansker): beholdes tross fallfare fordi brå stopp kan gi forverret søvn.» Fellespunktet: «X, Y og Z: beholdes, ingen særskilt risiko funnet.»" }
         },
         required: ["legemidler", "tekst"],
         additionalProperties: false
@@ -554,18 +554,17 @@ const LMG_UENDRET_SCHEMA = {
         type: "object",
         properties: {
           nr: { type: "integer" },
-          vurdering: { type: "string", description: "Hvorfor kombinasjonen beholdes, og hvordan risikoen følges opp. Én til to setninger." }
+          vurdering: { type: "string", description: "Risikoen med noen få ord, og hvorfor kombinasjonen beholdes. Én setning, høyst 25 ord. Kontrollene står bare i oppfølgingen." }
         },
         required: ["nr", "vurdering"],
         additionalProperties: false
       }
     },
-    konklusjon: { type: "string", description: "Samlet vurdering: hvorfor nytten av dagens behandling samlet vurderes som større enn risikoen, og hva som er avgjørende for denne pasienten. To til fire setninger." },
-    oppfolging: { type: "string", description: "Plan: hva som kontrolleres og når, og hva som skal føre til ny vurdering. Prøver og målinger som mangler i grunnlaget, står her med tidspunkt." },
+    oppfolging: { type: "string", description: "Hva som kontrolleres og når, som en kort liste i løpende tekst, og høyst to forhold som skal føre til ny vurdering. Høyst 45 ord. Prøver og målinger som mangler i grunnlaget og har betydning, står her med tidspunkt." },
     frarades: { type: "array", items: { type: "string" }, description: "Til legen, ikke til journalen: forhold der det er vanskelig å forsvare å la være å endre noe nå. Én setning hver. Tom liste hvis ingen." },
     mangler: { type: "array", items: { type: "string" }, description: "Til legen, ikke til journalen: opplysninger som ville gjort notatet sterkere. Korte stikkord." }
   },
-  required: ["behov", "vurderinger", "interaksjoner", "konklusjon", "oppfolging", "frarades", "mangler"],
+  required: ["behov", "vurderinger", "interaksjoner", "oppfolging", "frarades", "mangler"],
   additionalProperties: false
 };
 
@@ -576,11 +575,19 @@ Teksten skal vise en som ikke kjenner pasienten, hva som er vurdert, og hvorfor 
 
 # INNHOLD
 - Svar på hver risiko du nevner. Alle risikoer i "behov" skal være besvart under legemidlene, interaksjonene eller oppfølgingen.
-- Begrunn faglig hvorfor hvert legemiddel beholdes: indikasjonen, hva som kan skje ved å stoppe eller bytte, at alternativene har egne ulemper, eller at risikoen kan følges med kontroll. Bruk norske retningslinjer og anerkjente kriterier for eldre som faglig grunnlag, men dikt aldri opp kilder.
+- Begrunn hvorfor legemidler med reell risiko beholdes, med det ene argumentet som veier tyngst: indikasjonen, hva som kan skje ved å stoppe, at alternativene har egne ulemper, eller at risikoen kan følges med kontroll. Bruk norske retningslinjer og anerkjente kriterier for eldre som faglig grunnlag, men dikt aldri opp kilder.
 - Er indikasjonen ikke oppgitt eller uklar, skriv det, og når den avklares.
-- Mangler en prøve eller måling som har betydning, skriv at den ikke foreligger i grunnlaget, og ta den med i oppfølgingen med tidspunkt. Ikke skriv at risikoen er lav når den ikke kan vurderes.
+- Mangler en prøve eller måling som har betydning, nevn det én gang, ved det legemiddelet den betyr mest for, og ta den med i oppfølgingen med tidspunkt. Ikke skriv at risikoen er lav når den ikke kan vurderes.
 - Delene skal henge sammen. Samme legemiddel, dose, sykdom og kontroll omtales likt overalt, og ingenting skal foreslå en endring.
-- Kort og presist. Ikke gjenta det samme i flere deler.
+- Skriv aldri at alle legemidlene har klar indikasjon hvis én av dem er uklar eller ikke oppgitt.
+
+# LENGDE
+All tekst til journalen skal til sammen være på høyst 250 ord, og gjerne kortere. Slik holdes den kort:
+- Si hver ting ett sted. En risiko nevnes med stikkord i "behov", vurderes ett sted, og kontrolleres i "oppfolging".
+- Ta ikke med generell farmakologi, studietall, retningslinjer eller hva legemiddelgruppen vanligvis gjør.
+- Ta bare med dose når dosen er det som vurderes.
+- Bruk virkestoffnavn. Ikke gjenta pasientens alder, diagnoser eller prøver som alt er nevnt.
+- Hvert legemiddel med reell risiko skal likevel ha sin egen begrunnelse. Kutt ord, ikke vurderinger.
 
 # ALDRI
 - Dikt aldri opp noe som ikke står i opplysningene. Skriv ikke at et legemiddel har effekt eller tåles, hva pasienten sier, ønsker eller er enig i, at noen er informert eller spurt, eller at prøver er tatt, bestilt eller avtalt, med mindre det står der. Skriv heller «vurderes», «beholdes fordi» og «kontrolleres».
