@@ -143,12 +143,12 @@ ligger innebygd i `background.js`.
 ### Legemiddelgjennomgang (fra 1.14.0, avslått som standard)
 
 Slås på under Innstillinger → **Legemiddelgjennomgang**. Åpnes som sidepanel
-fra popupen eller med `Alt+L`.
+fra popupen eller med `Alt+M`.
 
-Korteste vei: `Alt+L`, **Hent og vurder**, `1`–`4` for hvert forslag, ett
+Korteste vei: `Alt+M`, **Hent og vurder**, `1`–`4` for hvert forslag, ett
 klikk for hvordan gjennomgangen er gjort, ett for å bekrefte, og `Ctrl+Enter`
 for å kopiere. Med «Hent og vurder automatisk» i innstillingene (fra 1.15.0, av
-som standard) starter `Alt+L` alt, også for neste pasient når panelet er åpent.
+som standard) starter `Alt+M` alt, også for neste pasient når panelet er åpent.
 
 1. **Hent og vurder** henter fra journalen og spør Claude i samme steg. Klinikk
    notat sendes da uten at legen har sett over det; **Bare hent** sender ingenting.
@@ -161,8 +161,9 @@ som standard) starter `Alt+L` alt, også for neste pasient når panelet er åpen
    **Ingen endringer: skriv og kopier notat** øverst er for når alle legemidlene
    beholdes. Ett klikk henter journalen ved behov, og Claude skriver kort om behovet,
    hvorfor legemidler med risiko og interaksjoner beholdes, og en plan. Legemidler
-   uten særskilt risiko samles på én linje. Prøver og målinger som mangler, står bare
-   under Oppfølging. Notatet kopieres, og kan rettes i panelet. Panelet sier fra når teksten
+   uten særskilt risiko samles på én linje. Prøvesvar Claude ikke ser, men som kan
+   endre valg eller dose, vises til legen i panelet og ikke i notatet.
+   Notatet kopieres, og kan rettes i panelet. Panelet sier fra når teksten
    påstår noe som ikke står i grunnlaget, når et legemiddel ikke er omtalt, og når
    Claude mener noe likevel bør endres. Klikket er legens bekreftelse på det som
    står under knappen. Standard er på kontoret med pasienten til stede.
@@ -189,6 +190,9 @@ som standard) starter `Alt+L` alt, også for neste pasient når panelet er åpen
    avkrysning som ellers at det ikke er nødvendig å innhente opplysninger fra andre.
    Merknad B8 i normaltariffen sier at 2ld kan brukes uten pasienten til stede. Etterlevelse krysses
    ikke av automatisk. Kildene leses ikke av utvidelsen; legen bekrefter dem.
+   Fra 1.23.0 foreslår Claude nye prøver bare ved en konkret grunn hos pasienten, og
+   aldri bare fordi et svar mangler. Svar som kan endre valg eller dose, listes i
+   panelet som noe legen kan sjekke i journalen.
 4. **Journalnotatet** skrives av Claude i én omgang når alle forslagene er besvart
    (fra 1.22.0). Behov, vurdering og oppfølging er ordnet etter klinisk problem, med
    risiko, interaksjon, beslutning og begrunnelse samlet, og hver kontroll står én
@@ -206,7 +210,7 @@ som standard) starter `Alt+L` alt, også for neste pasient når panelet er åpen
    Claude ikke brukt, settes notatet sammen av feltene som før. Panelet varsler også når
    behov, konsulterte eller tiltak mangler (kravene til takst 2ld), når alder eller antall
    faste legemidler i behovet ikke stemmer, når tiltak er skrevet som råd eller er
-   betinget, når oppfølging eller blodtrykk mangler, og ved nedsatt kognisjon når bare
+   betinget, når oppfølging mangler, og ved nedsatt kognisjon når bare
    pasienten er spurt.
 
 **Interaksjonsdataene oppdateres uten ny versjon av utvidelsen.** Når panelet
