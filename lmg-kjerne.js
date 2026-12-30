@@ -251,7 +251,7 @@
     if (n >= 0 && n !== faste) ut.push("Behovet sier " + f[1] + " faste legemidler, men " + faste + " er merket som faste i listen.");
     const tekster = med.map((t) => (clean(t.tekst) + " " + (t.legemidler || []).join(" ")).toLowerCase());
     for (const i of s.interaksjoner || []) {
-      if (!i.a || i.ok || !(i.grad <= 2)) continue;
+      if (!i.a || i.ok || clean(i.svar) || !(i.grad <= 2)) continue;
       if (!tekster.some((t) => nevnt(t, i.a) && nevnt(t, i.b))) ut.push("Interaksjonen " + i.a + " + " + i.b + " er ikke besvart. Skriv den inn i et forslag, eller kryss av under Interaksjoner for at den er vurdert.");
     }
     for (const t of utfores) {
@@ -287,6 +287,31 @@
       if (utfores.length) varsler.push("Pasienten er ikke med. Skriv under Oppfølging hvordan pasienten får vite om endringene.");
     }
     return { mangler, varsler, skurrer: feil };
+  }
+
+  // Påstander om pasienten som Claude ikke kan vite. De godtas bare når de
+  // samme ordene står i det legen eller journalen har oppgitt.
+  const PASTAND = [
+    /pasienten (opplyser|sier|forteller|ønsker|oppgir|angir|beskriver|bekrefter|er (informert|enig|innforstått|spurt))/giu,
+    /(pårørende|hjemmesykepleien?) (opplyser|sier|bekrefter|er (kontaktet|spurt|informert))/giu,
+    /(?<!uviss |ukjent |manglende )(god|tilfredsstillende) effekt/giu, /(?<!ikke )(tåles|tolereres|tåler)(?!\p{L})/giu, /ingen (kjente )?bivirkninger/giu, /velregulert/giu,
+    /(prøver|prøvene|kontroll|time|blodtrykket|kreatinin|egfr) (er|ble) (bestilt|tatt|målt|avtalt|satt opp)/giu
+  ];
+  function pastander(tekst, kilde) {
+    const k = clean(kilde).toLowerCase();
+    return Array.from(new Set(PASTAND.flatMap((r) => Array.from(tekst.matchAll(r), (m) => m[0])))).filter((x) => !k.includes(x.toLowerCase()));
+  }
+
+  // Kontroll av notatet som skrives når ingenting endres.
+  function kontrollUendret(s, kilde) {
+    const ut = krav(s).skurrer;
+    const glemt = s.meds.filter((m) => !s.tiltak.some((t) => (t.legemidler || []).some((l) => virkestoff(l) === virkestoff(m.navn)) || nevnt(clean(t.tekst).toLowerCase(), m.navn)));
+    if (glemt.length) ut.push("Ikke omtalt i vurderingen: " + glemt.map((m) => m.navn).join("; ") + ".");
+    if (!clean(s.oppfolging)) ut.push("Oppfølging er tom.");
+    else if (!harTid(s.oppfolging)) ut.push("Oppfølgingen mangler tidspunkt.");
+    const tekst = [s.behov, s.konklusjon, s.oppfolging].concat(s.tiltak.map((t) => t.tekst), s.interaksjoner.map((i) => i.svar || "")).join("\n");
+    pastander(tekst, kilde).forEach((p) => ut.push("Teksten sier «" + p + "», men det står ikke i grunnlaget. Kontroller at det stemmer, eller stryk det."));
+    return ut;
   }
 
   /* ---------- journalnotat ----------
@@ -325,8 +350,9 @@
       const uten = (n, l) => (l.length ? ". " + n + ": " + l.join(", ") : "");
       L.push("Interaksjonssøk (FEST " + f.dato + "): " + res + uten("Ikke sjekket", f.ikkeSjekket) + uten("Ikke vurdert i FEST", f.ikkeVurdert) + ".");
       // Treff som krever noe, navngis alltid.
-      s.interaksjoner.filter((i) => i.med || i.grad <= 2).forEach((i) => L.push("- " + clean(i.tekst) + (i.ok ? " Vurdert, ingen tiltak nødvendig." : "")));
+      s.interaksjoner.filter((i) => i.med || i.grad <= 2).forEach((i) => L.push("- " + clean(i.tekst) + (clean(i.svar) ? ". Vurdering: " + clean(i.svar) : i.ok ? " Vurdert, ingen tiltak nødvendig." : "")));
     }
+    linje("Samlet vurdering", s.konklusjon);
     const utf = s.tiltak.filter((t) => t.valg === "utfores" && clean(t.tekst));
     // Kontroller er også noe legen har bestemt. De står i Oppfølging, og «bestilt» bare når legen har krysset av.
     const plan = !clean(s.oppfolging) ? "" : s.bestilt ? "Kontrollene under Oppfølging er bestilt eller satt opp." : "Oppfølging er planlagt, se under.";
@@ -348,7 +374,7 @@
     return L.join("\n");
   }
 
-  const api = { samle, sammeNavn, tolkLinjer, utenFnr, finnAtc, interaksjoner, krav, utenPasient, SAMTALE, grunner, grunnTekst, motsigelser, trengerAndre, notat };
+  const api = { samle, sammeNavn, tolkLinjer, utenFnr, finnAtc, interaksjoner, krav, utenPasient, SAMTALE, grunner, grunnTekst, motsigelser, trengerAndre, kontrollUendret, notat };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.LMG = api;
 })(typeof window !== "undefined" ? window : globalThis);

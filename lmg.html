@@ -19,6 +19,18 @@
         <button id="hentVurder" type="button">Hent og vurder</button>
         <button id="hent" class="lett" type="button">Bare hent</button>
       </div>
+      <div id="steder" class="knapper" role="group" aria-label="Hvordan gjennomgangen er gjort"></div>
+      <button id="ingen" type="button">Ingen endringer: skriv og kopier notat</button>
+      <p id="ingenHint" class="hint"></p>
+      <div id="ferdigStatus" role="status"></div>
+      <div id="ferdigDel" hidden>
+        <div id="ferdigVarsler"></div>
+        <textarea id="ferdig" rows="16" aria-label="Notat uten endringer"></textarea>
+        <div class="knapper">
+          <button id="ferdigKopier" type="button" title="Ctrl+Enter">Kopier notat</button>
+          <button id="ferdigLukk" class="lett" type="button">Tilbake til forslagene</button>
+        </div>
+      </div>
       <p id="hentHint" class="hint">«Hent og vurder» leser journalen og sender legemidler, alder, kjønn og Klinikk notat til Claude. Pasientnavn og fødselsnummer fjernes, men andre navn i notatet blir med. Velg «Bare hent» for å se over først.</p>
       <div id="tilgang" class="boks" hidden>
         <p>Gi tilgang til forskrivningsmodulen (forskrivning.no) for å hente hele legemiddellisten, og til dmp.no for å hente og oppdatere interaksjonsdata.</p>
@@ -53,7 +65,7 @@
       </details>
     </section>
 
-    <section>
+    <section class="vanlig">
       <h2>Forslag og tiltak</h2>
       <div id="kiStatus" role="status"></div>
       <p id="tastHint" class="hint" hidden>Tast <kbd>1</kbd> utføres, <kbd>2</kbd> senere, <kbd>3</kbd> uendret eller <kbd>4</kbd> utelat for det markerte forslaget. «Uendret» kommer med i notatet, «utelat» gjør ikke.</p>
@@ -63,15 +75,14 @@
       <label class="kryss"><input type="checkbox" id="ingenTiltak" /> Ingen endring nødvendig</label>
     </section>
 
-    <section>
+    <section class="vanlig">
       <h2>Interaksjoner</h2>
       <div id="festStatus" role="status"></div>
       <div id="ix"></div>
     </section>
 
-    <section>
+    <section class="vanlig">
       <h2>Gjennomføring</h2>
-      <div id="steder" class="knapper" role="group" aria-label="Hvordan gjennomgangen er gjort"></div>
       <fieldset id="konsultert"><legend>Konsultert <span class="krav">krav</span></legend></fieldset>
       <fieldset id="kilder" hidden><legend>Kilder</legend></fieldset>
       <label>Vurdering av behov <span class="krav">krav</span> <textarea id="behov" rows="2" placeholder="Hvorfor er gjennomgangen medisinsk nødvendig?"></textarea></label>
@@ -90,14 +101,14 @@
       </details>
     </section>
 
-    <section>
+    <section class="vanlig">
       <h2>Journalnotat</h2>
       <div id="krav"></div>
       <div id="sjekk" role="status"></div>
       <textarea id="notat" rows="14" readonly aria-label="Journalnotat"></textarea>
       <p class="hint">Takst 2ld gjelder egne listepasienter som trenger langvarig behandling med minst 4 legemidler, inntil 3 ganger per kalenderår. Den kan brukes uten pasienten til stede (merknad B8), men ikke sammen med 2cd, 2ck, 11cd eller 11ck. Legeforeningen skriver også at den ikke kan brukes på legevakt eller ved sykebesøk, og at 1bd ikke kan kombineres med andre takster enn 8 og L-takster.</p>
     </section>
-    <footer>
+    <footer class="vanlig">
       <div id="kopiStatus" role="status"></div>
       <div class="bunn"><span id="gjenstar"></span><button id="kopier" type="button" title="Ctrl+Enter">Kopier notat</button></div>
     </footer>

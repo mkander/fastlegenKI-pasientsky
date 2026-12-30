@@ -61,5 +61,6 @@ footer { position: sticky; bottom: 0; background: #fff; border-top: 1px solid #e
 #gjenstar { font-size: 12px; color: #4a5362; }
 .grad { font-weight: 600; }
 .g1 { color: #b3261e; } .g2 { color: #8a5200; } .g3 { color: #4a5362; }
-#notat { font-family: ui-monospace, Consolas, monospace; font-size: 12px; background: #fbfcfe; }
+.ferdig .vanlig { display: none; }
+#notat, #ferdig { font-family: ui-monospace, Consolas, monospace; font-size: 12px; background: #fbfcfe; }
 [hidden] { display: none !important; }
