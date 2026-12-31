@@ -102,6 +102,10 @@ async function logikk() {
   assert.match(samlet({ oppfolging: "" }).join(), /Lagt til i Oppfølging/);
   assert.match(samlet({}, { behov: "87 år med fem faste legemidler. Pasienten opplyser god effekt, og prøver er bestilt." }).join(), /«Pasienten opplyser»[\s\S]*«god effekt»[\s\S]*«prøver er bestilt»[\s\S]*Alderen i behovet[\s\S]*fem faste/);
   assert.match(samlet({ friOppfolging: true }, { oppfolging: [{ naar: "", hva: "INR kontrolleres" }] }).join(), /mangler tidspunkt/);
+  assert.match(samlet({}, { vurdering: [svarC.vurdering[1]] }).join(), /Ikke omtalt i vurderingen: Zopiklon\./, "endringer må begrunnes i vurderingen");
+  const kort = [til({ legemidler: ["Zopiklon"], valg: "utfores", tekst: "Zopiklon trappes ned.", risiko: "fallfare ved zopiklon" })];
+  assert.match(K.notat(henger(kort)), /1\. Zopiklon trappes ned\. Begrunnelse: fallfare ved zopiklon\./);
+  assert.match(K.samlet(henger(kort), svarC), /1\. Zopiklon trappes ned\.\n/);
   const ns = K.samlet(henger(best, { alder: "78", ansvarlig: "Test Lege" }), svarC);
   assert.match(ns, /^Legemiddelgjennomgang \(LMG\)\nBehov: 78 år.*\nVurdering:\n- Fallfare: Zopiklon.*\n- Blødning: .*\nTiltak \(prioritert\):\n1\. Zopiklon trappes ned til 3,75 mg\.\nVurderes senere:\n- Metoprolol.*\nOppfølging: Innen fire uker: INR og blodtrykk\.\n/);
   assert.ok(!/Vurdert:|beholdes uendret/.test(ns));

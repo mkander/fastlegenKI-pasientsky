@@ -242,10 +242,13 @@
   }
   // Risikoene i behovet er de samme som forslagene legen svarer på. Er et
   // forslag ikke aktuelt, går risikoen ut av behovet også.
+  // Bare de tre viktigste tas med; de andre besvares i vurderingen.
+  const TYNGDE = { høy: 0, middels: 1, lav: 2 };
   function tegnBehov() {
     if (!behovForslag) return;
-    const r = tiltak.filter((t) => t.valg !== "nei" && (t.gjelder === "legemiddel" || t.alvorlighet !== "lav")).map((t) => (t.risiko || "").trim().replace(/\.$/, "")).filter(Boolean);
-    $("behov").value = behovGrunnlag + (r.length ? " Risiko som er vurdert: " + Array.from(new Set(r)).join("; ") + "." : "");
+    const r = tiltak.filter((t) => t.valg !== "nei" && (t.gjelder === "legemiddel" || t.alvorlighet !== "lav"))
+      .sort((a, b) => (TYNGDE[a.alvorlighet] ?? 1) - (TYNGDE[b.alvorlighet] ?? 1)).map((t) => (t.risiko || "").trim().replace(/\.$/, "")).filter(Boolean);
+    $("behov").value = behovGrunnlag + (r.length ? " Risiko som er vurdert: " + Array.from(new Set(r)).slice(0, 3).join("; ") + "." : "");
   }
   // Oppfølging fylles fra det som utføres, og fra kontroller som trengs når et
   // legemiddel beholdes på tross av en risiko, til legen skriver selv.

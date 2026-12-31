@@ -175,7 +175,7 @@ som standard) starter `Alt+M` alt, også for neste pasient når panelet er åpen
    senere, uendret eller utelat. «Uendret» står i notatet som vurdert, med
    en frivillig begrunnelse fra legen (tast `A`–`D`). For prøver og nye legemidler
    heter valget «Ikke nå» og har egne begrunnelser. «Utelat» tar det ikke med.
-   Risikoene i behovet hentes fra forslagene, så notatet svarer på alle. Oppfølging fylles
+   Behovet nevner de to eller tre viktigste risikoene fra forslagene. Resten besvares i vurderingen. Oppfølging fylles
    ut fra forslagene som utføres, og med kontroller for legemidler som beholdes.
    Claude samler alt om ett legemiddel i ett forslag. Panelet varsler hvis samme
    legemiddel likevel får ulike svar, eller noe utsettes uten tidspunkt.
@@ -196,7 +196,8 @@ som standard) starter `Alt+M` alt, også for neste pasient når panelet er åpen
 4. **Journalnotatet** skrives av Claude i én omgang når alle forslagene er besvart
    (fra 1.22.0). Behov, vurdering og oppfølging er ordnet etter klinisk problem, med
    risiko, interaksjon, beslutning og begrunnelse samlet, og hver kontroll står én
-   gang per tidspunkt. Tiltakene settes inn ordrett slik legen har bestemt dem, og de
+   gang per tidspunkt. Tiltakene sier bare hva som endres,
+   og begrunnelsen står i vurderingen. De settes inn ordrett slik legen har bestemt dem, og de
    formelle opplysningene (gjennomført, konsultert, grunnlag, interaksjonssøk,
    ansvarlig) settes inn av panelet. Skrivingen starter av seg selv. Kopieres det før
    teksten er klar, venter panelet og kopierer når den er det. Notatet kan rettes i
