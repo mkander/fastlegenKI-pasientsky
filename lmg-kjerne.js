@@ -250,7 +250,7 @@
     const n = f ? (/^\d/.test(f[1]) ? +f[1] : TALL.indexOf(f[1])) : -1;
     const faste = s.meds.filter((m) => m.type === "fast").length;
     if (n >= 0 && n !== faste) ut.push("Behovet sier " + f[1] + " faste legemidler, men " + faste + " er merket som faste i listen.");
-    const tekster = med.map((t) => (clean(t.tekst) + " " + (t.legemidler || []).join(" ")).toLowerCase());
+    const tekster = med.map((t) => (clean(t.tekst) + " " + clean(t.risiko) + " " + (t.legemidler || []).join(" ")).toLowerCase());
     for (const i of s.interaksjoner || []) {
       if (s.skrives || !i.a || i.ok || !(i.grad <= 2)) continue;
       if (!tekster.some((t) => nevnt(t, i.a) && nevnt(t, i.b))) ut.push("Interaksjonen " + i.a + " + " + i.b + " er ikke besvart. Skriv den inn i et forslag, eller kryss av under Interaksjoner for at den er vurdert.");
@@ -328,11 +328,11 @@
     const omtalt = (l) => nevnt(lav, l) || lav.includes(virkestoff(l));
     const erMed = (x) => !x.gjelder || x.gjelder === "legemiddel";
 
-    // Er alt legen har bestemt, med? Det som utføres, står uansett ordrett under Tiltak.
+    // Er alt legen har bestemt, med? Tiltakslisten sier bare hva som endres, så også det skal begrunnes i vurderingen.
     const nr = new Set(vurd.flatMap((v) => v.beslutninger || []));
     const glemt = [];
     s.tiltak.forEach((x, i) => {
-      if (!med.includes(x) || x.valg === "utfores" || x.valg === "senere") return;
+      if (!med.includes(x) || x.valg === "senere") return;
       const l = (x.legemidler || []).filter((n) => !omtalt(n));
       if (erMed(x) ? l.length : !nr.has(i + 1) && l.length) glemt.push(...l);
       else if (!(x.legemidler || []).length && !nr.has(i + 1)) glemt.push("«" + clean(x.tekst) + "»");
@@ -409,10 +409,12 @@
   }
   // Tiltakene står alltid ordrett slik legen har bestemt dem. Kontroller er også noe legen
   // har bestemt. De står i Oppfølging, og «bestilt» bare når legen har krysset av.
-  function tiltakLinjer(s) {
+  // I notatet uten Claude er det ingen vurdering, så grunnen føyes til her.
+  const medGrunn = (t) => clean(t.tekst) + (clean(t.risiko) && !/pga|på grunn av|fordi|begrunnelse/i.test(t.tekst) ? " Begrunnelse: " + clean(t.risiko).replace(/\.$/, "") + "." : "");
+  function tiltakLinjer(s, tekst = (t) => clean(t.tekst)) {
     const utf = s.tiltak.filter((t) => t.valg === "utfores" && clean(t.tekst));
     const plan = !clean(s.oppfolging) ? "" : s.bestilt ? "Kontrollene under Oppfølging er bestilt eller satt opp." : "Oppfølging er planlagt, se under.";
-    if (utf.length) return ["Tiltak (prioritert):"].concat(utf.map((t, i) => i + 1 + ". " + clean(t.tekst)), s.bestilt && plan ? plan : []);
+    if (utf.length) return ["Tiltak (prioritert):"].concat(utf.map((t, i) => i + 1 + ". " + tekst(t)), s.bestilt && plan ? plan : []);
     if (s.ingenTiltak) return [("Tiltak: Ingen endring nødvendig etter gjennomgangen. " + plan).trim()];
     if (ingenEndring(s)) return [("Tiltak: Legemidlene endres ikke nå. " + plan).trim()];
     return [];
@@ -465,7 +467,7 @@
       // Treff som krever noe, navngis alltid.
       s.interaksjoner.filter((i) => i.med || i.grad <= 2).forEach((i) => L.push("- " + clean(i.tekst) + (i.ok ? " Vurdert, ingen tiltak nødvendig." : "")));
     }
-    L.push(...tiltakLinjer(s));
+    L.push(...tiltakLinjer(s, medGrunn));
     const uen = s.tiltak.filter((t) => t.valg === "uendret" && clean(t.tekst));
     const ikkeNaa = (t) => t.gjelder === "nytt" || t.gjelder === "kontroll";
     for (const [tittel, liste] of [["Vurdert, beholdes uendret:", uen.filter((t) => !ikkeNaa(t))], ["Vurdert, ikke aktuelt nå:", uen.filter(ikkeNaa)]]) {
